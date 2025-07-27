@@ -1,0 +1,13 @@
+{
+  "type": "service_account",
+  "project_id": "sinuous-mind-466516-g0",
+  "private_key_id": "225341b8d27861c74b275cd4631b11cdf0ec6493",
+  "private_key": "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQDrXasOOSLr0JUt\nN99430x2eBXCCq7l5ZunfcMaOi/BS0UEpIY6/X07vVr7cLQ68EHvjOfJJGeD0aiq\nGZvK9dexuaZxG6zkxdNaxzP+hwFZa2dClpw5gzzTbQQrT67k4fBcnWVhtUAUzEBR\n/9pNwkG5KxddJRQSyoXoFy5Rl9+Xt7JVed6b136VBUSkdTCJdwnJyQxXbw7tpT4i\n55pXhhkpBfKgNz2cuk5QYqt0o2ZspS3tfeNtiw0XnPtteqp4Ml+X3htLDDFZG77f\nH6DVAOxm9N2EoSzQHVi1xib+Pyzm9EtTSDM+ihhIDw/VaKhfcyTHNlKjVt++wepp\norgQSlKHAgMBAAECggEAD76UUr8/tsadNAkoyc0mMEaYLgLI8FgLsYiYJIj/6M5A\nL69Ry2BpoDVqgKdpZwfrYTrrxmjJA+hif/52jX0kkJ76o1ZWmnchTFFHCR++11x3\n69xnVvGQgBQq0zrhWC5FBe0BeyfEwZ9oLhQPZmQ4QUrApVp1nUwu6PekAZFHQ77F\nNzH4Vz9iZeF0+a5PjYqVKrrK2vdhagdarp7L7caI8ZJ8d0N+YfEF0ZlRpZtyNvcg\nAJ2Lzljt2NkKBZKT21FiPXwW26e9EHBvm8GXS5VrYJBdpkkBnnqX2kZBU5sDSJwx\n3zc3k6et7fO0oITtXxryDAhxlmrgMxJ5mqmoOklKAQKBgQD413NV3aVRlwca70z+\nnY8EH4ZocYAu+RMqPGG4AFK1LhQF0ICtjx1l/kZR0sfxXzYPtVhilum5JG1IlKvu\nwsvG5fJirPsQN99uyC30N7V0GhQ5UMbSii6ZDtsxzns3gmEXa5uElLbpPkNikZ89\nTWzRAmC0Bgc0CRxITJk/b7QfHwKBgQDyIvpqTo/6O26UgKTaVsJ94WMDy6RXdtyM\nE8AhI6uGE4D9Dz+TeRfIZrdBZypqomCyUnNCesqo3jq+I8ArA5OV9UnVIPOoIHJ/\n9ixbfqePTv6kv5w6EdUnE2hpZitDqb6AyT74xeXHAFto0E8lsj1iT278HJVbeqEn\n4utnlFonmQKBgGkIF2hwy2yqwJb/1pHJ0ym8XLEM5zvsach0ABL4H/DVaCIkJYwc\nUh5Qu0GiJD6fH2R1+L50UGaTF4WBKyj2E6j6OdqohLgNvUM3Px5LvU0qDMs8aw9G\nv/BesupM6vk9ENof016cnq/IVgzuxjXLzlhSFpslyDiQd92UZ0K9VVulAoGAf9EN\nBT7xa7MhvUxnOUZhJpfqb5944h7Bb0QhwJyWt5DmHy+EbPGYJ1ZpWCIAVwfeKWOy\nqh4tipS8x5ARqeMabidsURAy7sYqCvhFFAs4okKd0xO+gTzWmuj4zeJ75hzdjhgt\noJ6+m5zJo/uKPCjplFLAEF96TC7gkTCM+UFrkckCgYEA8RbOR9k+ap/ggTiFcH1z\nwg0Vgbfr96D5JAQdJRF44p3FQEQKr1bkwXCCgeMh83bnF12hhHgO7OQ7PVKecLpS\nLiEYL4aJEkR30apMpibvkFWM1X0FjxmqapSzawdo0dxwwn97d2WN4EprM42HXLDV\nAelIEABN8OJiFxHF8Et3+Xc=\n-----END PRIVATE KEY-----\n",
+  "client_email": "emr-driveuploader@sinuous-mind-466516-g0.iam.gserviceaccount.com",
+  "client_id": "116523739947288376302",
+  "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+  "token_uri": "https://oauth2.googleapis.com/token",
+  "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
+  "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/emr-driveuploader%40sinuous-mind-466516-g0.iam.gserviceaccount.com",
+  "universe_domain": "googleapis.com"
+}

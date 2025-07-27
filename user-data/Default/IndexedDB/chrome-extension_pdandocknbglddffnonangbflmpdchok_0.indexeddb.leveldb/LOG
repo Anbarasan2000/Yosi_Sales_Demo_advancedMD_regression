@@ -1,0 +1,14 @@
+2025/06/13-06:34:45.657 6bb4 Reusing MANIFEST C:\Users\Anbarasan\eclipse-workspace\Play_Wright_Project\user-data\Default\IndexedDB\chrome-extension_pdandocknbglddffnonangbflmpdchok_0.indexeddb.leveldb/MANIFEST-000001
+2025/06/13-06:34:45.669 6bb4 Recovering log #274
+2025/06/13-06:34:45.675 6bb4 Reusing old log C:\Users\Anbarasan\eclipse-workspace\Play_Wright_Project\user-data\Default\IndexedDB\chrome-extension_pdandocknbglddffnonangbflmpdchok_0.indexeddb.leveldb/000274.log 
+2025/06/13-06:34:45.676 6bb4 Delete type=2 #272
+2025/06/13-06:34:45.709 44a0 Level-0 table #279: started
+2025/06/13-06:34:45.739 44a0 Level-0 table #279: 704 bytes OK
+2025/06/13-06:34:45.742 44a0 Delete type=0 #274
+2025/06/13-06:34:45.745 3e58 Manual compaction at level-0 from '\x00I\x00\x00\x00' @ 72057594037927935 : 1 .. '\x00J\x00\x00\x00' @ 0 : 0; will stop at '\x00I\x00\x00\x05' @ 1690 : 1
+2025/06/13-06:34:45.746 3e58 Compacting 1@0 + 1@1 files
+2025/06/13-06:34:45.763 3e58 Generated table #280@0: 116 keys, 3347 bytes
+2025/06/13-06:34:45.763 3e58 Compacted 1@0 + 1@1 files => 3347 bytes
+2025/06/13-06:34:45.764 3e58 compacted to: files[ 0 1 1 0 0 0 0 ]
+2025/06/13-06:34:45.766 3e58 Delete type=2 #279
+2025/06/13-06:34:45.767 3e58 Manual compaction at level-0 from '\x00I\x00\x00\x05' @ 1690 : 1 .. '\x00J\x00\x00\x00' @ 0 : 0; will stop at (end)

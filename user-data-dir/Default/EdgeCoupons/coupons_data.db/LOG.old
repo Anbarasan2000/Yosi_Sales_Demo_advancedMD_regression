@@ -1,0 +1,5 @@
+2025/06/14-23:04:02.164 5f04 Creating DB C:\Users\Anbarasan\eclipse-workspace\Play_Wright_Project\user-data-dir\Default\EdgeCoupons/coupons_data.db since it was missing.
+2025/06/14-23:04:02.219 5f04 Reusing MANIFEST C:\Users\Anbarasan\eclipse-workspace\Play_Wright_Project\user-data-dir\Default\EdgeCoupons/coupons_data.db/MANIFEST-000001
+2025/06/14-23:04:02.932 75e8 Level-0 table #5: started
+2025/06/14-23:04:02.947 75e8 Level-0 table #5: 670817 bytes OK
+2025/06/14-23:04:02.949 75e8 Delete type=0 #3
