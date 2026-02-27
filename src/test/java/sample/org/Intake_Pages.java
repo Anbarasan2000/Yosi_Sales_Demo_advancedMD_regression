@@ -2,733 +2,450 @@ package sample.org;
 
 import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
-import java.util.Iterator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
+import java.util.Set;
 
-import org.apache.poi.xssf.usermodel.XSSFSheet;
-
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.microsoft.playwright.ElementHandle;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
-import com.microsoft.playwright.PlaywrightException;
+import com.microsoft.playwright.Response;
 import com.microsoft.playwright.options.BoundingBox;
 import com.microsoft.playwright.options.SelectOption;
 import com.microsoft.playwright.options.WaitForSelectorState;
 
 public class Intake_Pages {
-	public static void pageLoader(Page page) {
+
+	@SuppressWarnings("deprecation")
+	public static void patientVerification(Page page, String dob) throws Exception {
+
 		try {
-			page.waitForSelector("div.common-loader",
-					new Page.WaitForSelectorOptions().setState(WaitForSelectorState.VISIBLE).setTimeout(2000));
-		} catch (PlaywrightException ignored) {
-			// Loader didn't appear
+			Locator dobInput = page.locator("input[data-labelname='Patient Date of Birth']");
+
+			if (dobInput.count() == 0) {
+				throw new RuntimeException("Patient DOB input not found!");
+			}
+
+			dobInput.click();
+			dobInput.fill("");
+			dobInput.type(dob);
+
+			page.keyboard().press("Escape");
+
+			page.locator("input[data-option='Myself']").first().click(new Locator.ClickOptions().setForce(true));
+
+			Thread.sleep(500);
+
+			Response response = page.waitForResponse(
+					responseObj -> responseObj.url().contains("verification.php") && responseObj.status() == 200,
+					() -> {
+						page.locator("button[type='submit']").click();
+					});
+			if (response.status() != 200) {
+				System.out.println("Status Code: " + response.status());
+				System.out.println("Response Body: " + response.text());
+			}
+
+		} catch (Exception ignored) {
+			throw new Exception(ignored);
 		}
-		page.waitForSelector("div.common-loader",
-				new Page.WaitForSelectorOptions().setState(WaitForSelectorState.HIDDEN));
+	}
+
+	public static Map<String, String> processPageForm(Page page, String pagename) throws Exception {
+		intake_pageLoading.pageLoader(page);
+		Map<String, String> formValues = new LinkedHashMap<>();
+
+		try {
+			question_Types.handleRadioButtons(page, formValues);
+			question_Types.handleDropdowns(page, formValues);
+			question_Types.handleFileUploads(page, formValues);
+			question_Types.handleTextInputs(page, formValues);
+			question_Types.handleSubmit(page, pagename);
+
+			System.out.println("=== " + pagename + " ===");
+			formValues.forEach((k, v) -> System.out.println("Question Name : " + k + " | Value: " + v));
+
+		} catch (Exception e) {
+			System.out.println(pagename + " throws an Exception : " + e);
+		}
+		return formValues;
 	}
 
 	@SuppressWarnings("deprecation")
-	public static void patientVerification(Page page, String dob) throws InterruptedException {
-		Thread.sleep(5000);
-		Locator dobInput = page.locator("input[data-labelname='Patient Date of Birth']");
+	public static Map<String, String> Insurance(Page page, String pagename, int insuranceCount) throws Exception {
+		intake_pageLoading.pageLoader(page);
 
-		if (dobInput.count() == 0) {
-			throw new RuntimeException("Patient DOB input not found!");
+		Map<String, String> filled = new LinkedHashMap<>();
+
+//1.0 ----- Click "Yes" to Add Insurance (assume radio button)
+		Locator yesRadio = page.locator(
+				"form[class='container page-form activeform'] div:not(.hide) section:not(.hide) div.form-group input[type='radio'][value='Y']");
+		if (yesRadio.count() > 0) {
+			Locator yesLabel = page.locator("label[for='" + yesRadio.first().getAttribute("id") + "']");
+			yesLabel.click();
+			intake_pageLoading.pageLoader(page);
 		}
 
-		dobInput.click();
-		dobInput.fill("");
-		dobInput.type(dob);
+//1.1 ------ Select "Selfpay" if dropdown exists or Random 
+		Locator select2Trigger = page.locator(
+				"form[class='container page-form activeform'] div:not(.hide) section:not(.hide) div.form-group span.select2-selection");
 
-		page.keyboard().press("Escape");
+		if (select2Trigger.count() > 0) {
+			select2Trigger.first().click();
 
-		page.locator("input[data-option='Myself']").first().click(new Locator.ClickOptions().setForce(true));
+			Locator options = page.locator("ul.select2-results__options li");
+			options.first().waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
 
-		Thread.sleep(500);
+			Locator selfOption = options.filter(new Locator.FilterOptions().setHasText("Self"));
 
-		page.locator("button[type='submit']").click();
-	}
+			String selectedValue;
 
-	public static void Demographics(Page page) throws InterruptedException {
-		pageLoader(page);
-		Locator locator = page.locator("section:not(.hide) div.form-group input[data-labelname]");
-		if (locator.count() > 0) {
-			for (int i = 0; i < locator.count(); i++) {
-				Locator inputField = locator.nth(i);
-				String label = inputField.getAttribute("data-labelname");
-				if (label != null && !label.isEmpty()) {
-
-					Locator field = inputField.first();
-					String type = field.getAttribute("type");
-					String placeholder = field.getAttribute("placeholder");
-					String label1 = field.getAttribute("data-labelname");
-					String valueToFill = null;
-
-					boolean isEmpty = field.inputValue().trim().isEmpty();
-
-					switch (type.toLowerCase()) {
-					case "email":
-						valueToFill = "test@example.com";
-						break;
-
-					case "text":
-						if ("text".equals(type) && isEmpty && "City" != label1 && "State" != label1) {
-							valueToFill = label1;
-						}
-
-						else if ("text".equals(type) && "City".equalsIgnoreCase(label1)) {
-							valueToFill = "Schenectady";
-						}
-
-						else if ("text".equals(type) && "State".equalsIgnoreCase(label1)) {
-							valueToFill = "NY";
-						}
-						break;
-
-					case "tel":
-						if ("MM/DD/YYYY".equals(placeholder) && isEmpty) {
-							field.fill("10/10/1990");
-							page.waitForTimeout(500);
-
-						} else if ("SSN".equalsIgnoreCase(label1)) {
-							valueToFill = "111111111";
-						} else if ("Zip Code".equalsIgnoreCase(label1)) {
-							valueToFill = "10001";
-
-						}
-
-						else if (label1 != null && (label1.equalsIgnoreCase("Mobile Phone")
-								|| label1.equalsIgnoreCase("Home Phone") || label1.equalsIgnoreCase("Work Phone"))) {
-							valueToFill = "9999999999";
-						}
-						break;
-
-					default:
-//						System.out.println("Unrecognized input type or label: " + label);
-					}
-
-					if (valueToFill != null && isEmpty) {
-						try {
-							field.fill(valueToFill);
-						} catch (Exception e) {
-						}
-					} else {
-//						System.out.println("Skipped (already filled): " + label);
-					}
-
+			if (selfOption.count() > 0) {
+				selfOption.first().click();
+				selectedValue = "Self";
+			} else {
+				int optionCount = options.count();
+				if (optionCount > 0) {
+					int randomIndex = new Random().nextInt(optionCount);
+					Locator randomOption = options.nth(randomIndex);
+					selectedValue = randomOption.textContent().trim();
+					randomOption.click();
+				} else {
+					throw new RuntimeException("relationship to insurance holder No options available to choose from.");
 				}
 			}
 
+			filled.put("Insurance Type", selectedValue);
+			intake_pageLoading.pageLoader(page);
 		}
 
-		// Upload images
-		Locator group1 = page.locator("section:not(.hide) div.form-group");
-		Locator fileInputs = group1.locator("div:not(.hide) input[type='file']:not([id=\"input-image\"])");
-		if (fileInputs.count() > 0) {
-			int fileCount = fileInputs.count();
-			System.out.println("Found file inputs: " + fileCount);
+//1.3 ----- Upload front and back images
+		List<String> paths = List.of(
+				"C:\\Users\\Anbarasan\\eclipse-workspace\\Patient_Intake_Process\\InsuranceFiles\\Insurance.jpg",
+				"C:\\Users\\Anbarasan\\eclipse-workspace\\Patient_Intake_Process\\InsuranceFiles\\insuranceBack.jpg");
+		Locator fileInputs = page.locator(
+				"form[class='container page-form activeform'] div:not(.hide) section:not(.hide) div.form-group input[type='file']:not([id='input-image'])");
 
-			List<String> filePaths = Arrays.asList(
-					"C:\\Users\\Anbarasan\\eclipse-workspace\\Sales_Demo_Athena_Regression\\InsuranceFiles\\Insurance.jpg",
-					"C:\\Users\\Anbarasan\\eclipse-workspace\\Sales_Demo_Athena_Regression\\InsuranceFiles\\insuranceBack.jpg");
+		for (int i = 0; i < Math.min(fileInputs.count(), paths.size()); i++) {
+			Locator fileInput = fileInputs.nth(i);
+			fileInput.setInputFiles(Paths.get(paths.get(i)));
+			;
+			filled.put("Insurance Image [file" + (i + 1) + "]", paths.get(i));
 
-			for (int i2 = 0; i2 < Math.min(fileCount, filePaths.size()); i2++) {
-				Locator fileInput = fileInputs.nth(i2);
+//1.4 ---- OCR modal wait/click
+			Locator modal = page.locator("div.common-action-btn.save-modal");
 
-				// Upload file
-				fileInput.setInputFiles(Paths.get(filePaths.get(i2)));
-				System.out.println("Uploaded: " + filePaths.get(i2));
-
-				// Wait for modal to appear
-				Locator modalSaveBtn = page
-						.locator("div.modal.fade.show div div div div.common-action-btn.col-3.text-center.save-modal");
-				try {
-					// Wait until save button is visible
-					modalSaveBtn.waitFor(
-							new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE).setTimeout(5000));
-					modalSaveBtn.click();
-//								System.out.println("Clicked Save for: " + filePaths.get(i2));
-				} catch (Exception e) {
-//								System.out.println("Save button not found or failed to click for: " + filePaths.get(i2));
-				}
-
-				page.waitForTimeout(8000);
+			modal.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE).setTimeout(5000));
+			Thread.sleep(2000);
+			modal.click();
+			Thread.sleep(3000);
+			Locator popup = page.locator("div[class='modal p-2 fade show'] div div[class='small pb-2']");
+			try {
+				popup.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.HIDDEN).setTimeout(25000));
+			} catch (Exception e) {
+				System.out.println("OCR popup did not close in time: " + e.getMessage());
 			}
-			pageLoader(page);
+			Thread.sleep(2000);
 		}
+		Thread.sleep(10000);
 
-		Locator radios = page.locator("section:not(.hide) div.form-group input[type='radio']");
+//1.5 ----- Radio button 
+		Locator radios;
+		Map<String, List<Locator>> groupedRadios = new HashMap<>();
+		Set<String> processedGroups = new HashSet<>();
 
-		if (radios.count() > 0) {
-			// Step 1: Group radios by 'name'
-			Map<String, List<Locator>> groupedRadios = new HashMap<>();
+		do {
+			radios = page.locator(
+					"form[class='container page-form activeform'] section:not(.hide) div div:not(.hide) div [type='radio']");
 
+			// Re-group every iteration to catch dynamically shown radios
+			groupedRadios.clear();
 			for (int i = 0; i < radios.count(); i++) {
 				Locator radio = radios.nth(i);
 				String name = radio.getAttribute("name");
-
 				if (name != null && !name.trim().isEmpty()) {
 					groupedRadios.computeIfAbsent(name, k -> new ArrayList<>()).add(radio);
 				}
 			}
 
-			// Step 2: Process each group
+			@SuppressWarnings("unused")
+			boolean newRadioSelected = false;
+
 			for (Map.Entry<String, List<Locator>> group : groupedRadios.entrySet()) {
-				List<Locator> groupRadios = group.getValue();
-
-				// ✅ Check if any radio in this group is already selected
-				boolean isSelected = false;
-				for (Locator radio : groupRadios) {
-					if ("true".equalsIgnoreCase(radio.getAttribute("checked"))) {
-						isSelected = true;
-						break;
-					}
-				}
-
-				// ✅ Skip if already selected
-				if (isSelected) {
-//					System.out.println("Skipping question '" + group.getKey() + "' (already answered)");
+				String groupName = group.getKey();
+				if (processedGroups.contains(groupName))
 					continue;
-				}
 
-				// ✅ Select 'yes' if available, else random
+				List<Locator> groupRadios = group.getValue();
 				Locator selectedRadio = null;
+
+				// Check if any radio is already selected
 				for (Locator radio : groupRadios) {
-					String value = radio.getAttribute("value");
-					if ("yes".equalsIgnoreCase(value)) {
+					if ("true".equalsIgnoreCase(radio.getAttribute("checked")) || radio.isChecked()) {
 						selectedRadio = radio;
 						break;
 					}
 				}
 
 				if (selectedRadio == null) {
-					selectedRadio = groupRadios.get(new Random().nextInt(groupRadios.size()));
-				}
-
-				// ✅ Click the associated label
-				String radioId = selectedRadio.getAttribute("id");
-				if (radioId != null && !radioId.isEmpty()) {
-					Locator label = page.locator("label[for='" + radioId + "']");
-					label.scrollIntoViewIfNeeded();
-					label.click();
-//					System.out.println("Selected: " + selectedRadio.getAttribute("value") + " for question '"
-//							+ group.getKey() + "'");
-				} else {
-					// Fallback: click input directly
-					selectedRadio.scrollIntoViewIfNeeded();
-					selectedRadio.click();
-//					System.out.println("Selected (no label): " + selectedRadio.getAttribute("value") + " for question '"
-//							+ group.getKey() + "'");
-				}
-			}
-		}
-
-		Locator select = page.locator("section:not(.hide) div.form-group select");
-		if (select.count() > 0) {
-			for (int i = 0; i < select.count(); i++) {
-				Locator currentSelect = select.nth(i);
-				List<String> options = new ArrayList<>();
-
-				int optionCount = currentSelect.locator("option").count();
-				for (int j = 0; j < optionCount; j++) {
-					String option = currentSelect.locator("option").nth(j).textContent().trim();
-					if (!option.isEmpty()) {
-						options.add(option);
-					}
-				}
-
-				if (!options.isEmpty()) {
-					Optional<String> selfOption = options.stream().filter(opt -> opt.equalsIgnoreCase("Self"))
-							.findFirst();
-
-					String selected = selfOption.orElseGet(() -> options.get(new Random().nextInt(options.size())));
-					currentSelect.selectOption(new SelectOption().setLabel(selected));
-				}
-			}
-		}
-		Locator continueBtn = page.locator("form.activeform button.submit_form")
-				.filter(new Locator.FilterOptions().setHasText("Continue"));
-		if (continueBtn.count() > 0) {
-			try {
-				continueBtn.first().click();
-				page.waitForTimeout(3000);
-			} catch (Exception e) {
-
-			}
-		}
-
-	}
-
-	public static void CustomPage(Page page) throws InterruptedException {
-
-		// 1. Radio Buttons
-		pageLoader(page);
-
-		Locator radios = page.locator("section:not(.hide) div.form-group input[type='radio']");
-
-		if (radios.count() > 0) {
-			// Step 1: Group radios by 'name'
-			Map<String, List<Locator>> groupedRadios = new HashMap<>();
-
-			for (int i = 0; i < radios.count(); i++) {
-				Locator radio = radios.nth(i);
-				String name = radio.getAttribute("data-labelname");
-
-				if (name != null && !name.trim().isEmpty()) {
-					groupedRadios.computeIfAbsent(name, k -> new ArrayList<>()).add(radio);
-				}
-			}
-
-			// Step 2: Process each group
-			for (Map.Entry<String, List<Locator>> group : groupedRadios.entrySet()) {
-				List<Locator> groupRadios = group.getValue();
-
-				// ✅ Check if any radio in this group is already selected
-				boolean isSelected = false;
-				for (Locator radio : groupRadios) {
-					if ("true".equalsIgnoreCase(radio.getAttribute("checked"))) {
-						isSelected = true;
-						break;
-					}
-				}
-
-				// ✅ Skip if already selected
-				if (isSelected) {
-					System.out.println("Skipping question '" + group.getKey() + "' (already answered)");
-					continue;
-				}
-
-				// ✅ Select 'yes' if available, else random
-				Locator selectedRadio = null;
-				for (Locator radio : groupRadios) {
-					String value = radio.getAttribute("value");
-					if ("yes".equalsIgnoreCase(value)) {
-						selectedRadio = radio;
-						break;
-					}
-				}
-
-				if (selectedRadio == null) {
-					selectedRadio = groupRadios.get(new Random().nextInt(groupRadios.size()));
-				}
-
-				// ✅ Click the associated label
-				String radioId = selectedRadio.getAttribute("id");
-				if (radioId != null && !radioId.isEmpty()) {
-					Locator label = page.locator("label[for='" + radioId + "']");
-					label.scrollIntoViewIfNeeded();
-					label.click();
-//					System.out.println("Selected: " + selectedRadio.getAttribute("value") + " for question '"
-//							+ group.getKey() + "'");
-				} else {
-					// Fallback: click input directly
-					selectedRadio.scrollIntoViewIfNeeded();
-					selectedRadio.click();
-//					System.out.println("Selected (no label): " + selectedRadio.getAttribute("value") + " for question '"
-//							+ group.getKey() + "'");
-				}
-			}
-		}
-
-		// Select Dropdown
-		Locator select = page.locator("section:not(.hide) div.form-group select");
-		if (select.count() > 0) {
-			for (int i = 0; i < select.count(); i++) {
-				Locator currentSelect = select.nth(i);
-				List<String> options = new ArrayList<>();
-
-				int optionCount = currentSelect.locator("option").count();
-				for (int j = 0; j < optionCount; j++) {
-					String option = currentSelect.locator("option").nth(j).textContent().trim();
-					if (!option.isEmpty()) {
-						options.add(option);
-					}
-				}
-
-				if (!options.isEmpty()) {
-					Optional<String> selfOption = options.stream().filter(opt -> opt.equalsIgnoreCase("Self"))
-							.findFirst();
-
-					String selected = selfOption.orElseGet(() -> options.get(new Random().nextInt(options.size())));
-					currentSelect.selectOption(new SelectOption().setLabel(selected));
-				} else {
-
-				}
-			}
-		}
-
-		// Text
-		Locator locator = page.locator("section:not(.hide) div.form-group input[data-labelname]");
-		if (locator.count() > 0) {
-			for (int i = 0; i < locator.count(); i++) {
-				Locator inputField = locator.nth(i);
-				String label = inputField.getAttribute("data-labelname");
-				if (label != null && !label.isEmpty()) {
-
-					Locator field = inputField.first();
-					String type = field.getAttribute("type");
-					String placeholder = field.getAttribute("placeholder");
-					String label1 = field.getAttribute("data-labelname");
-					String valueToFill = null;
-
-					boolean isEmpty = field.inputValue().trim().isEmpty();
-
-					switch (type.toLowerCase()) {
-					case "email":
-						valueToFill = "test@example.com";
-						break;
-
-					case "text":
-						if ("text".equals(type) && isEmpty && "City" != label1 && "State" != label1) {
-							valueToFill = label1;
-						}
-
-						else if ("text".equals(type) && "City".equalsIgnoreCase(label1)) {
-							valueToFill = "Schenectady";
-						}
-
-						else if ("text".equals(type) && "State".equalsIgnoreCase(label1)) {
-							valueToFill = "NY";
-						} else if ("text".equals(type)) {
-							valueToFill = label1;
-						}
-						break;
-
-					case "tel":
-						if ("MM/DD/YYYY".equals(placeholder) && isEmpty) {
-							field.fill("10/10/1990");
-							page.waitForTimeout(500);
-						} else if ("SSN".equalsIgnoreCase(label1)) {
-							valueToFill = "111111111";
-						} else if ("Zip Code".equalsIgnoreCase(label1)) {
-							valueToFill = "10001";
-
-						} else if ("tel".equals(type)) {
-							valueToFill = "45";
-
-						}
-
-						else if (label1 != null && (label1.equalsIgnoreCase("Mobile Phone")
-								|| label1.equalsIgnoreCase("Home Phone") || label1.equalsIgnoreCase("Work Phone"))) {
-							valueToFill = "9999999999";
-						}
-						break;
-
-					default:
-//						System.out.println("Unrecognized input type or label: " + label);
-					}
-
-					if (valueToFill != null && isEmpty) {
-						try {
-							field.fill(valueToFill);
-						} catch (Exception e) {
-						}
-					} else {
-//						System.out.println("Skipped (already filled or no value set): " + label);
-					}
-
-				}
-			}
-			Locator continueBtn = page.locator("form.activeform button.submit_form")
-					.filter(new Locator.FilterOptions().setHasText("Continue"));
-			if (continueBtn.count() > 0) {
-				try {
-					continueBtn.first().click();
-					page.waitForTimeout(3000);
-				} catch (Exception e) {
-
-				}
-			}
-		}
-
-	}
-
-	public static void Insurance(Page page) throws InterruptedException {
-
-		pageLoader(page);
-		Locator formGroups = page.locator("section:not(.hide) div.form-group");
-
-		for (int ij = 0; ij < formGroups.count(); ij++) {
-			Locator group = formGroups.nth(ij);
-
-			// Get question label
-			Locator labelLocator = group.locator("label").first();
-			if (labelLocator.count() == 0) {
-//				System.out.println("Skipping form-group #" + ij + " — no label found.");
-				continue;
-			}
-
-			String question = group.locator("label").first().textContent().trim();
-			if (question.isEmpty()) {
-				Locator hiddenLabel = group.locator("input.sectionfieldname");
-				if (hiddenLabel.count() > 0)
-					question = hiddenLabel.first().getAttribute("value");
-			}
-
-//1. Radio Buttons
-
-			Locator radios = page.locator("section:not(.hide) div.form-group input[type='radio']");
-
-			if (radios.count() > 0) {
-				Map<String, List<Locator>> groupedRadios = new HashMap<>();
-
-				for (int i = 0; i < radios.count(); i++) {
-					Locator radio = radios.nth(i);
-					String name = radio.getAttribute("data-labelname");
-
-					if (name != null && !name.trim().isEmpty()) {
-						groupedRadios.computeIfAbsent(name, k -> new ArrayList<>()).add(radio);
-					}
-				}
-
-				for (Map.Entry<String, List<Locator>> groupradio : groupedRadios.entrySet()) {
-					@SuppressWarnings("unused")
-					String groupName = groupradio.getKey();
-					List<Locator> groupRadios = groupradio.getValue();
-
-					Locator yesRadio = null;
-					@SuppressWarnings("unused")
-					Locator noRadio = null;
-					Locator selectedRadio = null;
-
+					// Default to value "yes" if available
 					for (Locator radio : groupRadios) {
-						String value = radio.getAttribute("value");
-						if ("Y".equalsIgnoreCase(value)) {
-							yesRadio = radio;
-						} else if ("N".equalsIgnoreCase(value)) {
-							noRadio = radio;
-						}
-
-						// Check if selected
-						boolean checked = Boolean.parseBoolean(radio.evaluate("el => el.checked").toString());
-						if (checked) {
+						if ("yes".equalsIgnoreCase(radio.getAttribute("value"))) {
 							selectedRadio = radio;
+							break;
 						}
 					}
+					// Fallback to random
+					if (selectedRadio == null && !groupRadios.isEmpty()) {
+						selectedRadio = groupRadios.get(new Random().nextInt(groupRadios.size()));
+					}
 
+					// Click to select if not already selected
 					if (selectedRadio != null) {
-						String selectedValue = selectedRadio.getAttribute("value");
-						if ("Y".equalsIgnoreCase(selectedValue)) {
-//							System.out.println("✅ Skipping group '" + groupName + "' (Yes already selected)");
-							continue;
-						} else if ("N".equalsIgnoreCase(selectedValue) && yesRadio != null) {
-							// Change No → Yes
-							String id = yesRadio.getAttribute("id");
-							Locator label = page.locator("label[for='" + id + "']");
+						String radioId = selectedRadio.getAttribute("id");
+						if (radioId != null && !radioId.isEmpty()) {
+							Locator label = page.locator("label[for='" + radioId + "']");
 							label.scrollIntoViewIfNeeded();
 							label.click();
-//							System.out.println("🔁 Changed selection to: Yes for group '" + groupName + "'");
-							continue;
 						} else {
-//							System.out.println("✅ Skipping group '" + groupName + "' (Other option selected)");
-							continue;
+							selectedRadio.scrollIntoViewIfNeeded();
+							selectedRadio.click();
 						}
+
+						newRadioSelected = true; // Mark that something was selected in this pass
 					}
-
-					// If no option was selected, choose Yes if available
-					Locator toClick = yesRadio != null ? yesRadio
-							: groupRadios.get(new Random().nextInt(groupRadios.size()));
-
-					String id = toClick.getAttribute("id");
-					if (id != null && !id.isEmpty()) {
-						Locator label = page.locator("label[for='" + id + "']");
-						label.scrollIntoViewIfNeeded();
-						label.click();
-					} else {
-						toClick.scrollIntoViewIfNeeded();
-						toClick.click();
-					}
-
-//					System.out.println("✅ Selected: " + toClick.getAttribute("value") + " for group '" + groupName + "'");
 				}
+
+				// Save selected value
+				if (selectedRadio != null) {
+					filled.put("Radio Group: " + groupName, selectedRadio.getAttribute("value"));
+				}
+
+				processedGroups.add(groupName);
 			}
 
-			pageLoader(page);
-			// Select Dropdown
-			Locator select = group.locator("select");
-			if (select.count() > 0) {
-				String currentValue = select.inputValue().trim(); // Get currently selected option
+			// Repeat if new radios might have appeared
+		} while (groupedRadios.size() > processedGroups.size());
 
-				// If something is already selected, just print and skip
-				if (!currentValue.isEmpty()) {
-//					System.out.println("[Dropdown] " + question + ": Already selected -> " + currentValue);
+//1.6 ---- Dropdowns		
+		Set<String> processedDropdowns = new HashSet<>();
+		Random random = new Random();
+
+		while (true) {
+			Locator selects = page.locator(
+					"form[class='container page-form activeform'] section:not(.hide) div div:not(.hide) select");
+
+			int totalSelects = selects.count();
+			boolean newDropdownSelected = false;
+
+			for (int i = 0; i < totalSelects; i++) {
+				Locator currentSelect = selects.nth(i);
+				String name = currentSelect.getAttribute("name");
+				String uniqueId = name != null ? name : "index_" + i;
+
+				if (processedDropdowns.contains(uniqueId)) {
 					continue;
 				}
 
-				List<String> options = new ArrayList<>();
-				String selected = null;
+				// Check current selected option
+				String selectedOption = currentSelect.inputValue();
 
-				int optionCount = select.locator("option").count();
-				for (int j = 0; j < optionCount; j++) {
-					String option = select.locator("option").nth(j).textContent().trim();
-					if (!option.isEmpty()) {
-						options.add(option);
-					}
-				}
+				if (selectedOption != null && !selectedOption.trim().isEmpty()) {
+					Locator selectedOptionLocator = currentSelect.locator("option[selected]");
+					String labelText = selectedOptionLocator.count() > 0
+							? selectedOptionLocator.first().textContent().trim()
+							: selectedOption;
 
-				if (!options.isEmpty()) {
-					// Prioritize selecting "Self"
-					Optional<String> selfOption = options.stream().filter(opt -> opt.equalsIgnoreCase("Self"))
-							.findFirst();
-
-					if (selfOption.isPresent()) {
-						selected = selfOption.get();
-					} else {
-						selected = options.get(new Random().nextInt(options.size()));
-					}
-
-					select.selectOption(new SelectOption().setLabel(selected));
-//					System.out.println("[Dropdown] " + question + ": Selected -> " + selected);
+					filled.put("Dropdown: " + uniqueId, labelText);
 				} else {
-//					System.out.println("[Dropdown] " + question + ": Already Selected -> " + selected);
+					// Get list of available options
+					List<String> options = new ArrayList<>();
+					int optionCount = currentSelect.locator("option").count();
+
+					for (int j = 0; j < optionCount; j++) {
+						String optionText = currentSelect.locator("option").nth(j).textContent().trim();
+						if (!optionText.isEmpty()) {
+							options.add(optionText);
+						}
+					}
+
+					if (!options.isEmpty()) {
+						Optional<String> selfOption = options.stream().filter(opt -> opt.equalsIgnoreCase("Self"))
+								.findFirst();
+
+						String selected = selfOption.orElseGet(() -> options.get(random.nextInt(options.size())));
+						currentSelect.selectOption(new SelectOption().setLabel(selected));
+
+						filled.put("Dropdown: " + uniqueId, selected);
+						newDropdownSelected = true;
+					}
 				}
+
+				processedDropdowns.add(uniqueId);
+			}
+
+			// Break if no new dropdowns appeared
+			if (!newDropdownSelected && processedDropdowns.size() >= selects.count()) {
+				break;
+			}
+		}
+
+//1.7 ----- Fill Text Remaining Fields
+		Locator inputs = page.locator(
+				"form[class='container page-form activeform'] div:not(.hide) section:not(.hide) div.form-group input[data-labelname]");
+		for (int i = 0; i < inputs.count(); i++) {
+			Locator input = inputs.nth(i);
+			String key = input.getAttribute("data-labelname");
+			if (key == null || key.isEmpty())
+				continue;
+
+			String existing = input.inputValue().trim();
+			if (!existing.isEmpty()) {
+				filled.put(key, existing);
 				continue;
 			}
-			// Upload images
-			Locator fileInputs = group.locator("div:not(.hide) input[type='file']:not([id=\"input-image\"])");
-			if (fileInputs.count() > 0) {
-				int fileCount = fileInputs.count();
-//				System.out.println("Found file inputs: " + fileCount);
 
-				List<String> filePaths = Arrays.asList(
-						"C:\\Users\\Anbarasan\\eclipse-workspace\\Sales_Demo_AdvancedMD_Regression\\InsuranceFiles\\Insurance.jpg",
-						"C:\\Users\\Anbarasan\\eclipse-workspace\\Sales_Demo_AdvancedMD_Regression\\InsuranceFiles\\insuranceBack.jpg");
+			String type = input.getAttribute("type");
+			String placeholder = input.getAttribute("placeholder");
+			String valueToFill = null;
 
-				for (int i2 = 0; i2 < Math.min(fileCount, filePaths.size()); i2++) {
-					Locator fileInput = fileInputs.nth(i2);
-
-					// Upload file
-					fileInput.setInputFiles(Paths.get(filePaths.get(i2)));
-//					System.out.println("Uploaded: " + filePaths.get(i2));
-
-					// Wait for modal to appear
-					Locator modalSaveBtn = page.locator(
-							"div.modal.fade.show div div div div.common-action-btn.col-3.text-center.save-modal");
-					try {
-						// Wait until save button is visible
-						modalSaveBtn.waitFor(
-								new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE).setTimeout(5000));
-						modalSaveBtn.click();
-//						System.out.println("Clicked Save for: " + filePaths.get(i2));
-					} catch (Exception e) {
-//						System.out.println("Save button not found or failed to click for: " + filePaths.get(i2));
-					}
-
-					page.waitForTimeout(8000);
+			switch (type.toLowerCase()) {
+			case "email":
+				valueToFill = "test@example.com";
+				break;
+			case "text":
+				if (key.contains("Policy") || key.contains("First") || key.contains("Last") || key.contains("Address")
+						|| key.contains("City") || key.isEmpty() || key.contains("id") || key.contains("ID")
+						|| key.contains("Group"))
+					valueToFill = key + "_Test";
+				break;
+			case "tel":
+				if ("MM/DD/YYYY".equalsIgnoreCase(placeholder)) {
+					input.type("10/10/1990");
+//					page.keyboard().press("Escape");
+					Thread.sleep(500);
+					page.waitForTimeout(500);
+				} else if ("Zip".equalsIgnoreCase(key)) {
+					valueToFill = "12345";
 				}
-				pageLoader(page);
+				break;
 			}
 
-			// text box and Date filed
-
-			Locator input = group.locator("input[data-labelname]");
-
-			if (input.count() > 0) {
-				Locator field = input.first();
-				String type = field.getAttribute("type");
-				String placeholder = field.getAttribute("placeholder");
-				String label = field.getAttribute("data-labelname");
-				String valueToFill = null;
-
-				boolean isEmpty = field.inputValue().trim().isEmpty();
-
-				switch (type.toLowerCase()) {
-
-				case "text":
-					if (label.contains("Policy number") && isEmpty) {
-
-						valueToFill = "ABC12345678";
-
-					} else if (label.contains("Group id") && isEmpty) {
-						valueToFill = "Abc123";
-					} else if (label.contains("First Name") && isEmpty) {
-						valueToFill = label;
-					} else if (label.contains("Last Name") && isEmpty) {
-						valueToFill = label;
-					} else if (label.contains("Address1") && isEmpty) {
-						valueToFill = label;
-					} else if (label.contains("Address2") && isEmpty) {
-						valueToFill = label;
-					} else if (label.contains("City") && isEmpty) {
-						valueToFill = label;
-					} else if (label.contains("State") && isEmpty) {
-						valueToFill = label;
-					}
-					break;
-
-				case "tel":
-					if ("MM/DD/YYYY".contains(placeholder) && isEmpty) {
-						field.fill("10/10/1990");
-						page.waitForTimeout(500);
-//						System.out.println(question + ": Filled -> 10/10/1990");
-
-					} else if ("Zip".equalsIgnoreCase(label)) {
-						valueToFill = "12345";
-					}
-					break;
-
-				default:
-//					System.out.println("Unrecognized input type or label: " + label);
-				}
-
-				if (valueToFill != null && isEmpty) {
-					try {
-						field.fill(valueToFill);
-//						System.out.println("[Input] " + question + ": Filled -> " + valueToFill);
-					} catch (Exception e) {
-//						System.out.println("Failed to fill input for: " + question);
-					}
-				} else {
-//					System.out.println("[Input] Skipped (already filled): " + label);
+			if (valueToFill != null) {
+				try {
+					input.fill(valueToFill);
+					filled.put(key, valueToFill);
+				} catch (Exception e) {
+					System.out.println("Unable to fill " + key + ": " + e.getMessage());
 				}
 			}
-
 		}
-		Locator continueBtn = page.locator("form.activeform button.submit_form")
+
+//1.8 ----- Click Continue
+		Locator continueBtn = page.locator("form.container.page-form.activeform button.submit_form")
 				.filter(new Locator.FilterOptions().setHasText("Continue"));
 		if (continueBtn.count() > 0) {
+			continueBtn.first().click(new Locator.ClickOptions().setForce(true));
+			page.waitForTimeout(3000);
+			Locator popup = page.locator("div[class='modal p-2 fade show'] div div[class='small pb-2']");
 			try {
-
-				continueBtn.click(new Locator.ClickOptions().setForce(true));
-				page.waitForTimeout(3000);
-				pageLoader(page);
-				Locator modal = page.locator(
-						"div[class='modal fade show'] div[class='modal-dialog modal-dialog-centered'] div[class='modal-content common-modal']");
-
-				if (modal.count() > 0 && modal.isVisible()) {
-					// Wait for any overlay loader to disappear
-					page.waitForSelector(".common-loader", new Page.WaitForSelectorOptions()
-							.setState(WaitForSelectorState.DETACHED).setTimeout(10000));
-
-					// Click the "Yes" radio button
-					Locator yesLabel = page.locator("label[for='more_ins_no']");
-					yesLabel.scrollIntoViewIfNeeded();
-					yesLabel.click();
-
-//					System.out.println("Modal detected: Clicked 'No'.");
-					page.waitForTimeout(3000);
-					pageLoader(page);
-				} else {
-//					System.out.println("Modal not present.");
-				}
+				popup.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.HIDDEN).setTimeout(25000));
 			} catch (Exception e) {
-//				System.out.println("Continue button failed ");
+				System.out.println("OCR popup did not close in time: " + e.getMessage());
 			}
+			Thread.sleep(3000);
 		}
+
+//1.9 ------ Check for RTE error
+		Locator rteError = page.locator(
+				"form[class='container page-form activeform'] div:not(.hide) p[class='error_subline mt-3 mb-1'] p");
+		if (rteError.count() == 1) {
+			System.out.println(
+					"RTE Error: " + rteError.textContent().trim() + "RTE Failed Change the policy holder name");
+			Thread.sleep(2000);
+			Locator name = page.locator(
+					"form[class='container page-form activeform'] div:not(.hide) section:not(.hide) div.form-group [data-labelname='Policy Holder First Name']");
+			name.clear();
+			name.type("Jennifer");
+			Locator last = page.locator(
+					"form[class='container page-form activeform'] div:not(.hide) section:not(.hide) div.form-group [data-labelname='Policy Holder Last Name']");
+			last.clear();
+			last.type("smith");
+			Locator dob = page.locator(
+					"form[class='container page-form activeform'] div:not(.hide) section:not(.hide) div.form-group input[data-labelname='Policy Holder DOB']");
+			ElementHandle dobHandle = dob.elementHandle(); // ✅ convert Locator to ElementHandle
+
+			page.evaluate("input => { " + "input.value = '03/16/1978';"
+					+ "input.dispatchEvent(new Event('input', { bubbles: true }));"
+					+ "input.dispatchEvent(new Event('change', { bubbles: true }));"
+					+ "input.dispatchEvent(new Event('blur', { bubbles: true }));" + "}", dobHandle);
+
+			continueBtn.first().click(new Locator.ClickOptions().setForce(true));
+			page.waitForTimeout(3000);
+			intake_pageLoading.poploader(page);
+
+			if (rteError.count() == 1) {
+
+				throw new Exception("RTE Didn't Passed: " + rteError.textContent().trim());
+			}
+
+		} else {
+
+			System.out.println("RTE Not Running....");
+//			throw new Exception("RTE Not Running....");
+
+		}
+
+//1.10 ----- Modal asking "Add Another Insurance?"
+		Locator modal = page.locator("div[class='modal fade show'] div.common-modal");
+		if (modal.count() > 0 && modal.isVisible()) {
+			page.waitForSelector(".common-loader",
+					new Page.WaitForSelectorOptions().setState(WaitForSelectorState.DETACHED).setTimeout(10000));
+
+			if (insuranceCount < 2) {
+				// ✅ Click YES to add one more insurance
+				Locator yesBtn = page.locator("label[for='more_ins_yes']");
+				if (yesBtn.count() > 0) {
+
+					yesBtn.click();
+					page.waitForTimeout(3000);
+					intake_pageLoading.pageLoader(page);
+
+					Map<String, String> secondary = Insurance(page, pagename + " (Secondary)", insuranceCount + 1);
+					filled.putAll(secondary);
+				}
+			} else {
+				// ✅ Click NO if already added 2
+				Locator noBtn = page.locator("label[for='more_ins_no']");
+				if (noBtn.count() > 0) {
+
+					noBtn.click();
+					page.waitForTimeout(2000);
+					intake_pageLoading.pageLoader(page);
+				}
+			}
+		} else {
+			System.out.println("Insurance modal not found. Count: " + modal.count());
+		}
+
+//1.11 ------ Final Summary
+		System.out.println("\n=== " + pagename + " Summary ===");
+		filled.forEach((k, v) -> System.out.println("Question Name : '" + k + "', Value: '" + v + "'"));
+
+//		System.in.read();
+		return filled;
 	}
 
-	@SuppressWarnings("deprecation")
-	public static void Gurantor(Page page) throws InterruptedException {
-		pageLoader(page);
+	@SuppressWarnings({ "deprecation", "unused" })
+	public static Map<String, String> Gurantor(Page page, String pagename) throws Exception {
+		intake_pageLoading.pageLoader(page);
+
+		Map<String, String> filledFields = new LinkedHashMap<>();
 		Locator formGroups = page.locator("section:not(.hide) div.form-group");
 
 		for (int ij = 0; ij < formGroups.count(); ij++) {
@@ -737,15 +454,26 @@ public class Intake_Pages {
 			// Get question label
 			Locator labelLocator = group.locator("label").first();
 			if (labelLocator.count() == 0) {
-//				System.out.println("Skipping form-group #" + ij + " — no label found.");
 				continue;
 			}
 
-			String question = group.locator("label").first().textContent().trim();
+			String question = labelLocator.textContent().trim();
 			if (question.isEmpty()) {
 				Locator hiddenLabel = group.locator("input.sectionfieldname");
 				if (hiddenLabel.count() > 0)
 					question = hiddenLabel.first().getAttribute("value");
+			}
+			if (question == null || question.isEmpty()) {
+				question = "Unknown Field " + ij; // fallback label to avoid empty keys
+			}
+
+			// Helper to safely add to map avoiding duplicate keys
+			final String labelKey = question;
+			String uniqueLabel = labelKey;
+			int duplicateCount = 1;
+			while (filledFields.containsKey(uniqueLabel)) {
+				uniqueLabel = labelKey + " (" + duplicateCount + ")";
+				duplicateCount++;
 			}
 
 			// Select dropdown
@@ -763,59 +491,48 @@ public class Intake_Pages {
 				}
 
 				if (!options.isEmpty()) {
-					// Check if "Self" is available (case-insensitive match)
 					Optional<String> selfOption = options.stream().filter(opt -> opt.equalsIgnoreCase("Self"))
 							.findFirst();
-
-					if (selfOption.isPresent()) {
-						selected = selfOption.get();
-					} else {
-						selected = options.get(new Random().nextInt(options.size()));
-					}
+					selected = selfOption.orElseGet(() -> options.get(new Random().nextInt(options.size())));
 
 					select.selectOption(new SelectOption().setLabel(selected));
-//					System.out.println("[Dropdown] " + question + ": Selected -> " + selected);
+					filledFields.put(uniqueLabel, selected);
+//					System.out.println("Dropdown filled: Label: '" + uniqueLabel + "', Value: '" + selected + "'");
 				}
 				continue;
 			}
 
-			Locator radios = page.locator("section:not(.hide) div.form-group input[type='radio']");
-
+			// Radio buttons
+			Locator radios = group.locator("input[type='radio']");
 			if (radios.count() > 0) {
-				// Group radios by name
 				Map<String, List<Locator>> groupedRadios = new HashMap<>();
 
 				for (int i = 0; i < radios.count(); i++) {
 					Locator radio = radios.nth(i);
 					String name = radio.getAttribute("data-labelname");
-
 					if (name != null && !name.trim().isEmpty()) {
 						groupedRadios.computeIfAbsent(name, k -> new ArrayList<>()).add(radio);
 					}
 				}
 
 				for (Map.Entry<String, List<Locator>> groupradio : groupedRadios.entrySet()) {
-//					String groupName = groupradio.getKey();
+					String groupName = groupradio.getKey();
 					List<Locator> groupRadios = groupradio.getValue();
 
 					boolean alreadySelected = false;
 					Locator selectedRadio = null;
 
 					for (Locator radio : groupRadios) {
-						// Check if already selected
 						boolean checked = Boolean.parseBoolean(radio.evaluate("el => el.checked").toString());
 						if (checked) {
 							alreadySelected = true;
 							break;
 						}
 					}
-
 					if (alreadySelected) {
-//						System.out.println("✅ Skipping group '" + groupName + "' (already answered)");
 						continue;
 					}
 
-					// Try to select "Yes", otherwise pick a random one
 					for (Locator radio : groupRadios) {
 						String value = radio.getAttribute("value");
 						if (value != null && value.equalsIgnoreCase("yes")) {
@@ -823,12 +540,11 @@ public class Intake_Pages {
 							break;
 						}
 					}
-
 					if (selectedRadio == null) {
 						selectedRadio = groupRadios.get(new Random().nextInt(groupRadios.size()));
 					}
 
-					// Click associated label
+					String selectedValue = selectedRadio.getAttribute("value");
 					String radioId = selectedRadio.getAttribute("id");
 
 					if (radioId != null && !radioId.isEmpty()) {
@@ -836,98 +552,135 @@ public class Intake_Pages {
 						if (label.count() > 0) {
 							label.scrollIntoViewIfNeeded();
 							label.click();
-//							System.out.println("✅ Selected: " + selectedRadio.getAttribute("value") + " for group '"
-//									+ groupName + "'");
 						} else {
 							selectedRadio.scrollIntoViewIfNeeded();
 							selectedRadio.click();
-//							System.out.println("⚠️ Fallback selected: " + selectedRadio.getAttribute("value")
-//									+ " for group '" + groupName + "'");
 						}
 					} else {
-						// Fallback if no ID found
 						selectedRadio.scrollIntoViewIfNeeded();
 						selectedRadio.click();
-//						System.out.println("⚠️ Selected (no label): " + selectedRadio.getAttribute("value")
-//								+ " for group '" + groupName + "'");
 					}
+
+					// Handle duplicate keys safely here too
+					String radioLabel = groupName;
+					String uniqueRadioLabel = radioLabel;
+					int dupCount = 1;
+					while (filledFields.containsKey(uniqueRadioLabel)) {
+						uniqueRadioLabel = radioLabel + " (" + dupCount + ")";
+						dupCount++;
+					}
+					filledFields.put(uniqueRadioLabel, selectedValue);
+//					System.out.println("Radio filled: Label: '" + uniqueRadioLabel + "', Value: '" + selectedValue + "'");
 				}
 			}
-			// Textboxs
+
+			// Input Fields
 			Locator input = group.locator("input[data-labelname]");
 			if (input.count() > 0) {
 				Locator field = input.first();
 				String type = field.getAttribute("type");
 				String placeholder = field.getAttribute("placeholder");
 				String dataLabel = field.getAttribute("data-labelname");
+				String datavalue = field.getAttribute("value");
 
 				String valueToFill = null;
-
 				boolean isEmpty = field.inputValue().trim().isEmpty();
+
+				String labelForInput = (dataLabel != null && !dataLabel.isEmpty()) ? dataLabel : question;
+				String uniqueInputLabel = labelForInput;
+				int dupCountInput = 1;
+				while (filledFields.containsKey(uniqueInputLabel)) {
+					uniqueInputLabel = labelForInput + " (" + dupCountInput + ")";
+					dupCountInput++;
+				}
 
 				if ("email".equalsIgnoreCase(type)) {
 					valueToFill = "test@example.com";
 
 				} else if ("text".equalsIgnoreCase(type) && isEmpty) {
-					valueToFill = "Test Value";
+					valueToFill = labelForInput;
 
 				} else if ("tel".equalsIgnoreCase(type)) {
 					if ("MM/DD/YYYY".equals(placeholder) && isEmpty) {
 						field.type("10/10/1990");
-						page.keyboard().press("Escape");
+//						page.keyboard().press("Escape");
 						Thread.sleep(500);
-//						System.out.println("[Input] " + question + ": Filled -> 10/10/1990");
-						return;
-					} else if ("SSN".equals(dataLabel)) {
+						filledFields.put(uniqueInputLabel, "10/10/1990");
+						continue;
+					} else if (dataLabel.contains("SSN")) {
 						valueToFill = "111111111";
-					} else if ("Zip Code".equals(dataLabel)) {
+					} else if (dataLabel.contains("Zip")) {
 						valueToFill = "12345";
-					} else if ("City".equals(dataLabel) && isEmpty) {
+					} else if (dataLabel.contains("City") && isEmpty) {
 						valueToFill = "Schenectady";
-					} else if ("State".equals(dataLabel) && isEmpty) {
+					} else if (dataLabel.contains("State") && isEmpty) {
 						valueToFill = "NY";
-					} else if ("Mobile Phone".equals(dataLabel) || "Home Phone".equals(dataLabel)
+					} else if (dataLabel.contains("Mobile") || "Home Phone".equals(dataLabel)
 							|| "Work Phone".equals(dataLabel)) {
 						valueToFill = "9999999999";
 					}
+
 				}
 
 				if (valueToFill != null && isEmpty) {
 					try {
 						field.fill(valueToFill);
-						System.out.println("[Input] " + question + ": Filled -> " + valueToFill);
+						filledFields.put(uniqueInputLabel, valueToFill);
+//						System.out.println("Input filled: Label: '" + uniqueInputLabel + "', Value: '" + valueToFill + "'");
 					} catch (Exception e) {
-//						System.out.println("Failed to fill input for: " + question);
+						System.out.println("Failed to fill input field '" + uniqueInputLabel + "': " + e.getMessage());
 					}
 				} else {
-//					System.out.println("[Input] Skipped (already filled): " + dataLabel);
+					filledFields.put(uniqueInputLabel, valueToFill);
+//					System.out.println("Input filled: Label: '" + uniqueInputLabel + "', Value: '" + datavalue + "'");
 				}
+
+				String finalValue = field.inputValue().trim();
+				filledFields.put(dataLabel, finalValue);
 			}
 		}
-		// If For loop Ends Click Continue button to navigatinr next page
+
+		// Print all label-value pairs
+		System.out.println("\n=== " + pagename + " ===");
+		filledFields.forEach(
+				(label, value) -> System.out.println("Question Name : '" + label + "', Value: '" + value + "'"));
+
+		// Click Continue button to navigate to next page
 		Locator continueBtn = page.locator("form.activeform button.submit_form")
 				.filter(new Locator.FilterOptions().setHasText("Continue"));
 		if (continueBtn.count() > 0) {
 			try {
-				pageLoader(page);
-				continueBtn.first().click();
+				intake_pageLoading.pageLoader(page);
+				Response response = page.waitForResponse(
+						responseObj -> responseObj.url().contains("apifunction.php") && responseObj.status() == 200,
+						() -> {
+							continueBtn.first().click();
+						});
+				System.out.println("Status Code: " + response.status());
+				System.out.println("Response Body: " + response.text());
+
+//				continueBtn.first().click();
 				page.waitForTimeout(3000);
-				pageLoader(page);
+				intake_pageLoading.pageLoader(page);
 			} catch (Exception e) {
 				System.out.println("Continue button failed");
+				throw new Exception(e);
 			}
 		}
+		return filledFields;
 	}
 
-	public static void CareTeam(Page page) throws InterruptedException {
-		pageLoader(page);
-//		Thread.sleep(5000);
+	public static Map<String, String> CareTeam(Page page, String pagename) throws Exception {
+		intake_pageLoading.pageLoader(page);
+
+		// Map to store label + selected value
+		Map<String, String> filledValues = new LinkedHashMap<>();
+
 		Locator formGroups = page.locator("section:not(.hide) div.form-group");
 
 		for (int ij = 0; ij < formGroups.count(); ij++) {
 			Locator group = formGroups.nth(ij);
 
-			// Get question label
 			Locator labelLocator = group.locator("label").first();
 			if (labelLocator.count() == 0) {
 				System.out.println("Skipping form-group #" + ij + " — no label found.");
@@ -951,41 +704,37 @@ public class Intake_Pages {
 			for (int s = 0; s < count; s++) {
 				Locator select2Span = select2Spans.nth(s);
 				String label = select2Span.getAttribute("data-labelname");
-				System.out.println("Label found: " + label);
 
 				try {
-					// Click to activate Select2 dropdown
 					select2Span.click();
 
-					// Wait for input
 					Locator inputBox = page.locator("input.select2-search__field");
 					inputBox.waitFor();
 
-					// Choose search term based on label
 					String searchTerm = "Sam"; // default
 					if (label != null && label.toLowerCase().contains("pharmacy")) {
 						searchTerm = "Dua";
 					}
 
 					inputBox.fill(searchTerm);
-
-					page.waitForTimeout(3000); // let results load
+					page.waitForTimeout(3000);
 
 					Locator options = page.locator(".select2-results__option:not([title='zipcode'])");
 					int optionCount = options.count();
 
+					String selectedValue = null;
 					if (optionCount > 1) {
-						Locator secondOption = options.nth(1);
-//						String selectedText = secondOption.textContent().trim();
-						secondOption.click();
-//						System.out.println("[Select2] " + label + ": Selected -> " + selectedText);
+						selectedValue = options.nth(1).textContent().trim();
+						options.nth(1).click();
 					} else if (optionCount > 0) {
-						Locator firstOption = options.first();
-//						String selectedText = firstOption.textContent().trim();
-						firstOption.click();
-//						System.out.println("[Select2] " + label + ": Only one option -> " + selectedText);
-					} else {
-//						System.out.println("[Select2] " + label + ": No valid options found.");
+						selectedValue = options.first().textContent().trim();
+						options.first().click();
+					}
+
+					if (label != null && selectedValue != null) {
+						filledValues.put(label, selectedValue);
+					} else if (question != null && selectedValue != null) {
+						filledValues.put(question, selectedValue);
 					}
 
 				} catch (Exception e) {
@@ -994,224 +743,524 @@ public class Intake_Pages {
 			}
 		}
 
-		// If For loop Ends Click Continue button to navigatinr next page
+		// ✅ Print summary of label-value pairs
+		System.out.println("=== " + pagename + " ===");
+		filledValues.forEach(
+				(label, value) -> System.out.println("Question Name : '" + label + "', Value: '" + value + "'"));
+
+		// Continue button
 		Locator continueBtn = page.locator("form.activeform button.submit_form")
 				.filter(new Locator.FilterOptions().setHasText("Continue"));
 		if (continueBtn.count() > 0) {
 			try {
-				pageLoader(page);
-				continueBtn.first().click();
+				intake_pageLoading.pageLoader(page);
+				Response response = page.waitForResponse(
+						responseObj -> responseObj.url().contains("apifunction.php") && responseObj.status() == 200,
+						() -> {
+							continueBtn.first().click();
+						});
+				System.out.println("Status Code: " + response.status());
+				System.out.println("Response Body: " + response.text());
+
+//				continueBtn.first().click();
 				page.waitForTimeout(3000);
-				pageLoader(page);
+				intake_pageLoading.pageLoader(page);
 			} catch (Exception e) {
-//				System.out.println("Continue button failed");
+				throw new Exception(e);
 			}
 		}
+
+		return filledValues;
 	}
 
-	public static void healthHistoryAuto(Page page) {
+	public static Map<String, String> healthHistoryAuto(Page page, String pagename) throws Exception {
+		Map<String, String> filledValues = new LinkedHashMap<>();
 
 		page.waitForSelector("span#page_sub_head");
 		String pageSubHead = page.locator("span#page_sub_head").textContent().trim();
 		System.out.println(pageSubHead);
-		if (pageSubHead.contains("Past medical conditions")) {
 
+		if (pageSubHead.contains("- Past medical conditions (1/3)")) {
 			for (int i1 = 0; i1 < 3; i1++) {
-
 				try {
+					intake_pageLoading.pageLoader(page);
 
-					pageLoader(page);
-//					Thread.sleep(5000);
-					// Click all 'Yes' buttons under health sections
-					Locator yesButtons = page.locator(
-							"//div[contains(@data-accessname,'_conditions') or contains(@data-accessname,'allergies') or contains(@data-accessname,'medications') or contains(@data-accessname,'surgeries')]//strong[contains(text(),'Yes')]");
-					int yesCount = yesButtons.count();
+					// ✅ Click all 'Yes' buttons under health sections
+					Locator yesButtons = page.locator("//div[contains(@data-accessname,'_conditions') or "
+							+ "contains(@data-accessname,'allergies') or "
+							+ "contains(@data-accessname,'family_history') or "
+							+ "contains(@data-accessname,'medications') or "
+							+ "contains(@data-accessname,'surgeries')]//strong[contains(text(),'Yes')]");
 
-					for (int i = 0; i < yesCount; i++) {
+					for (int i = 0; i < yesButtons.count(); i++) {
 						Locator yes = yesButtons.nth(i);
 						yes.scrollIntoViewIfNeeded();
+
+						String label = "Yes Option #" + (i + 1);
+						try {
+							Locator container = yes.locator("xpath=ancestor::div[@data-accessname]");
+							String context = container.getAttribute("data-accessname");
+							if (context != null && !context.trim().isEmpty()) {
+								label = context;
+							}
+						} catch (Exception e) {
+							throw new Exception(e);
+						}
+
 						yes.click();
 						page.waitForTimeout(1000);
+						filledValues.put(label, "Yes");
 					}
 
+					// ✅ Fill Dropdowns
 					Locator allDropdowns = page.locator("span[role='textbox']");
-					int total = allDropdowns.count();
-//					System.out.println("Dropdown fields found: " + total);
-					for (int i = 0; i < total; i++) {
+					for (int i = 0; i < allDropdowns.count(); i++) {
 						Locator dropdown = allDropdowns.nth(i);
-						String text = dropdown.textContent().trim();
+						String placeholder = dropdown.textContent().trim();
 
-						if (text.equalsIgnoreCase("Type to search or select from the list")
-								|| text.equalsIgnoreCase("Specify the severity of your allergic reaction.")
-								|| text.equalsIgnoreCase("For example: 2 x day, 4 x day, Bedtime, etc.")) {
+						if (placeholder.equalsIgnoreCase("Type to search or select from the list")
+								|| placeholder.equalsIgnoreCase("Specify the severity of your allergic reaction.")
+								|| placeholder.equalsIgnoreCase(
+										"Click to select the family member's relationship with the patient")
+								|| placeholder.equalsIgnoreCase("For example: 2 x day, 4 x day, Bedtime, etc.")) {
 
 							dropdown.scrollIntoViewIfNeeded();
 							dropdown.click();
 
+							Locator searchBox1 = page.locator(
+									"span[class='select2-search select2-search--dropdown'] input[type='search']");
+							searchBox1.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
+							searchBox1.fill("a");
+
+							if (page.locator("ul[class='select2-results__options']").count() == 1) {
+								String id = page.locator("ul[class='select2-results__options']").getAttribute("id");
+
+								System.out.println(id);
+								Locator options = page.locator("ul#" + id + " li.select2-results__option");
+								options.first()
+										.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
+
+								if (options.count() > 0) {
+									String selectedOption = options.first().textContent().trim();
+									options.first().click();
+									filledValues.put(placeholder, selectedOption);
+									Thread.sleep(1000);
+									page.locator("aside[class='col sidebar common-sidebar p-0']").click();
+								}
+							}
+							Locator searchBox = page.locator(
+									"span[class='select2-search select2-search--inline'] input[type='search']");
+							if (searchBox.count() == 1) {
+								searchBox.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
+								searchBox.fill("a");
+							}
+
+							if (page.locator("ul.select2-results__options").count() == 1) {
+								Locator dropdown1 = page.locator("ul.select2-results__options").first();
+								String id1 = dropdown1.getAttribute("id");
+
+								if (id1 != null && !id1.isEmpty()) {
+									// Wait for options inside the dropdown
+									Locator allOptions = page.locator("ul#" + id1 + " li.select2-results__option");
+									allOptions.first().waitFor(
+											new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
+
+									// Select checkbox if available (multi-select)
+									Locator checkboxes = allOptions.locator("input[type='checkbox']");
+									if (checkboxes.count() > 0) {
+										Locator firstItem = allOptions.first();
+										String selectedOption = firstItem.innerText().trim(); // get visible text from
+																								// <li>
+										firstItem.click(); // click label or entire <li>
+										filledValues.put(placeholder, selectedOption);
+
+										Thread.sleep(5000);
+									} else {
+										// If no checkbox, it might be a single-select dropdown (just plain text)
+										Locator firstItem = allOptions.first();
+										String selectedOption = firstItem.innerText().trim();
+										firstItem.click();
+										filledValues.put(placeholder, selectedOption);
+
+										Thread.sleep(500);
+									}
+								}
+							}
+							page.waitForTimeout(1000);
 						}
-
-						Locator searchBox = page.locator("input[type='search']");
-						searchBox.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
-
-						// Use a generic search keyword like 'a' to populate the list
-						searchBox.fill("a");
-
-						// Wait and select first valid result
-						Locator options = page.locator(".select2-results__option");
-						options.first().waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
-
-						int optionCount = options.count();
-						if (optionCount > 0) {
-//							String optionText = options.first().textContent().trim();
-//							System.out.println("Selecting: " + optionText);
-							options.first().click();
-						} else {
-//							System.out.println("No options found for dropdown #" + i);
-						}
-						page.waitForTimeout(1000);
 					}
 
-					// Click any visible 'Add' button
+					// ✅ Click any visible 'Add' button
 					Locator addButton = page.locator("div[data-type='form-submit']");
 					if (addButton.count() > 0) {
 						addButton.first().scrollIntoViewIfNeeded();
+						addButton.first().scrollIntoViewIfNeeded();
 						addButton.first().click();
+						intake_pageLoading.pageLoader(page);
 						page.waitForTimeout(2000);
 					}
 
-					// Click the Continue button
+					// ✅ Click the Continue button
 					Locator continueBtn = page.locator("//span[contains(.,'Continue')]");
 					continueBtn.first().waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
 					continueBtn.first().click();
-					pageLoader(page);
+					intake_pageLoading.pageLoader(page);
 
 				} catch (Exception e) {
-//					System.out.println("Error in healthHistoryAuto: " + e.getMessage());
+					throw new Exception(e);
 				}
 			}
-			pageLoader(page);
+
+			intake_pageLoading.pageLoader(page);
 			String pageSubHead1 = page.locator("span#page_sub_head").textContent().trim();
-//			System.out.println(pageSubHead1);
+
 			if (pageSubHead1.equals("- Summary")) {
 				Locator continueBtn1 = page.locator("//span[contains(.,'Continue')]");
 				continueBtn1.first().waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
 				continueBtn1.first().click();
-				pageLoader(page);
+				intake_pageLoading.pageLoader(page);
 			} else {
-				throw new RuntimeException("❌ Summary Page Not Found. Found text: " + pageSubHead1);
+				throw new RuntimeException("Summary Page Not Found. Found text: " + pageSubHead1);
 			}
 
 		} else {
-
 			page.waitForTimeout(5000);
 			String pageSubHead1 = page.locator("span#page_sub_head").textContent().trim();
-//			System.out.println(pageSubHead1);
+
 			if (pageSubHead1.equals("- Summary")) {
 				Locator continueBtn = page.locator("//span[contains(.,'Continue')]");
 				continueBtn.first().waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
-				continueBtn.first().click();
+				Response response = page.waitForResponse(
+						responseObj -> responseObj.url().contains("apifunction.php") && responseObj.status() == 200,
+						() -> {
+							continueBtn.first().click();
+						});
+				System.out.println("Status Code: " + response.status());
+				System.out.println("Response Body: " + response.text());
+				intake_pageLoading.pageLoader(page);
 			} else {
-				throw new RuntimeException("❌ Summary Page Not Found. Found text: " + pageSubHead1);
+				throw new RuntimeException("Summary Page Not Found. Found text: " + pageSubHead1);
 			}
 		}
 
+		// ✅ Print summary of filled label + values
+		System.out.println("=== " + pagename + " ===");
+		filledValues.forEach(
+				(label, value) -> System.out.println("Question Name : '" + label + "', Value: '" + value + "'"));
+
+		return filledValues;
 	}
 
-	public static void Policy(Page page) throws InterruptedException {
+	public static Map<String, String> ros(Page page, String pagename) throws Exception {
 
+		// Map to store label and selected/filled value
+		Map<String, String> filledValues = new LinkedHashMap<>();
+
+		// 1. Radio Buttons
+		intake_pageLoading.pageLoader(page);
 		Locator radios = page.locator("section:not(.hide) div.form-group input[type='radio']");
-
 		if (radios.count() > 0) {
-			// Step 1: Group radios by 'name'
 			Map<String, List<Locator>> groupedRadios = new HashMap<>();
 
 			for (int i = 0; i < radios.count(); i++) {
 				Locator radio = radios.nth(i);
 				String name = radio.getAttribute("data-labelname");
-
 				if (name != null && !name.trim().isEmpty()) {
 					groupedRadios.computeIfAbsent(name, k -> new ArrayList<>()).add(radio);
 				}
 			}
 
-			// Step 2: Process each group
 			for (Map.Entry<String, List<Locator>> group : groupedRadios.entrySet()) {
 				List<Locator> groupRadios = group.getValue();
-
-				// ✅ Check if any radio in this group is already selected
-				boolean isSelected = false;
-				for (Locator radio : groupRadios) {
-					if ("true".equalsIgnoreCase(radio.getAttribute("checked"))) {
-						isSelected = true;
-						break;
-					}
-				}
-
-				// ✅ Skip if already selected
-				if (isSelected) {
-					System.out.println("Skipping question '" + group.getKey() + "' (already answered)");
-					continue;
-				}
-
-				// ✅ Select 'yes' if available, else random
 				Locator selectedRadio = null;
+
+				// Check if any radio is already selected
 				for (Locator radio : groupRadios) {
-					String value = radio.getAttribute("value");
-					if ("yes".equalsIgnoreCase(value)) {
+					if ("true".equalsIgnoreCase(radio.getAttribute("checked")) || radio.isChecked()) {
 						selectedRadio = radio;
 						break;
 					}
 				}
 
 				if (selectedRadio == null) {
-					selectedRadio = groupRadios.get(new Random().nextInt(groupRadios.size()));
+					// Default to value "yes" if available
+					for (Locator radio : groupRadios) {
+						if ("yes".equalsIgnoreCase(radio.getAttribute("value"))) {
+							selectedRadio = radio;
+							break;
+						}
+					}
+					// Fallback to random
+					if (selectedRadio == null && !groupRadios.isEmpty()) {
+						selectedRadio = groupRadios.get(new Random().nextInt(groupRadios.size()));
+					}
+
+					// Click to select if not already selected
+					if (selectedRadio != null) {
+						String radioId = selectedRadio.getAttribute("id");
+						if (radioId != null && !radioId.isEmpty()) {
+							Locator label = page.locator("label[for='" + radioId + "']");
+							label.scrollIntoViewIfNeeded();
+							label.click();
+						} else {
+							selectedRadio.scrollIntoViewIfNeeded();
+							selectedRadio.click();
+						}
+					}
 				}
 
-				// ✅ Click the associated label
-				String radioId = selectedRadio.getAttribute("id");
-				if (radioId != null && !radioId.isEmpty()) {
-					Locator label = page.locator("label[for='" + radioId + "']");
-					label.scrollIntoViewIfNeeded();
-					label.click();
-					System.out.println("Selected: " + selectedRadio.getAttribute("value") + " for question '"
-							+ group.getKey() + "'");
-				} else {
-					// Fallback: click input directly
-					selectedRadio.scrollIntoViewIfNeeded();
-					selectedRadio.click();
-					System.out.println("Selected (no label): " + selectedRadio.getAttribute("value") + " for question '"
-							+ group.getKey() + "'");
+				// Save selected value
+				if (selectedRadio != null) {
+					filledValues.put("Radio Group: " + group.getKey(), selectedRadio.getAttribute("value"));
 				}
 			}
 		}
-		// Select Dropdown
+
+		// Dropdowns (select)
 		Locator select = page.locator("section:not(.hide) div.form-group select");
 		if (select.count() > 0) {
 			for (int i = 0; i < select.count(); i++) {
 				Locator currentSelect = select.nth(i);
-				List<String> options = new ArrayList<>();
 
-				int optionCount = currentSelect.locator("option").count();
-				for (int j = 0; j < optionCount; j++) {
-					String option = currentSelect.locator("option").nth(j).textContent().trim();
-					if (!option.isEmpty()) {
-						options.add(option);
+				// Check current selected option
+				String selectedOption = currentSelect.inputValue(); // gives value of the selected <option>
+
+				String label = currentSelect.getAttribute("name");
+				if (selectedOption != null && !selectedOption.trim().isEmpty()) {
+					// Get visible text of selected option
+					Locator selectedOptionLocator = currentSelect.locator("option[selected]");
+					String labelText = selectedOptionLocator.count() > 0
+							? selectedOptionLocator.first().textContent().trim()
+							: selectedOption;
+
+					filledValues.put("Dropdown: " + label, labelText);
+				} else {
+					// Get options
+					List<String> options = new ArrayList<>();
+					int optionCount = currentSelect.locator("option").count();
+					for (int j = 0; j < optionCount; j++) {
+						String option = currentSelect.locator("option").nth(j).textContent().trim();
+						if (!option.isEmpty()) {
+							options.add(option);
+						}
+					}
+
+					if (!options.isEmpty()) {
+						Optional<String> selfOption = options.stream().filter(opt -> opt.equalsIgnoreCase("Self"))
+								.findFirst();
+						String selected = selfOption.orElseGet(() -> options.get(new Random().nextInt(options.size())));
+						currentSelect.selectOption(new SelectOption().setLabel(selected));
+
+						filledValues.put("Dropdown: " + label, selected);
 					}
 				}
+			}
+		}
 
-				if (!options.isEmpty()) {
-					Optional<String> selfOption = options.stream().filter(opt -> opt.equalsIgnoreCase("Self"))
-							.findFirst();
+		// 3. Text Inputs
+		Locator inputs = page.locator("section:not(.hide) div.form-group input[data-labelname]");
+		if (inputs.count() > 0) {
+			for (int i = 0; i < inputs.count(); i++) {
+				Locator inputField = inputs.nth(i);
+				String label = inputField.getAttribute("data-labelname");
+				if (label != null && !label.isEmpty()) {
 
-					String selected = selfOption.orElseGet(() -> options.get(new Random().nextInt(options.size())));
-					currentSelect.selectOption(new SelectOption().setLabel(selected));
-				} else {
+					Locator field = inputField.first();
+					String type = field.getAttribute("type");
+					String placeholder = field.getAttribute("placeholder");
+					String label1 = field.getAttribute("data-labelname");
+					String valueToFill = null;
+
+					boolean isEmpty = field.inputValue().trim().isEmpty();
+
+					switch (type.toLowerCase()) {
+					case "email":
+						valueToFill = "test@example.com";
+						break;
+
+					case "text":
+						if ("text".equals(type) && isEmpty && !"City".equals(label1) && !"State".equals(label1)) {
+							valueToFill = label1;
+						} else if ("City".equalsIgnoreCase(label1)) {
+							valueToFill = "Schenectady";
+						} else if ("State".equalsIgnoreCase(label1)) {
+							valueToFill = "NY";
+						} else if ("text".equals(type)) {
+							valueToFill = label1;
+						}
+						break;
+
+					case "tel":
+						if ("MM/DD/YYYY".equals(placeholder) && isEmpty) {
+							field.fill("10/10/1990");
+//							page.keyboard().press("Escape");
+							Thread.sleep(500);
+							page.waitForTimeout(500);
+						} else if ("SSN".equalsIgnoreCase(label1)) {
+							valueToFill = "111111111";
+						} else if ("Zip Code".equalsIgnoreCase(label1)) {
+							valueToFill = "10001";
+						} else if (label1 != null && (label1.equalsIgnoreCase("Mobile Phone")
+								|| label1.equalsIgnoreCase("Home Phone") || label1.equalsIgnoreCase("Work Phone"))) {
+							valueToFill = "9172384712";
+						} else if (label1 != null) {
+							valueToFill = label1;
+						}
+						break;
+
+					default:
+						// no action
+						break;
+					}
+
+					if (valueToFill != null && isEmpty) {
+						try {
+							field.fill(valueToFill);
+							filledValues.put(label1, valueToFill);
+						} catch (Exception e) {
+							// ignore
+						}
+					}
+				}
+			}
+
+			Locator continueBtn = page.locator("form.activeform button.submit_form")
+					.filter(new Locator.FilterOptions().setHasText("Continue"));
+			if (continueBtn.count() > 0) {
+				try {
+					Response response = page.waitForResponse(
+							responseObj -> responseObj.url().contains("apifunction.php") && responseObj.status() == 200,
+							() -> {
+								continueBtn.first().click();
+							});
+					System.out.println("Status Code: " + response.status());
+					System.out.println("Response Body: " + response.text());
+
+//					continueBtn.first().click();
+					intake_pageLoading.pageLoader(page);
+					page.waitForTimeout(3000);
+				} catch (Exception e) {
+					throw new Exception(e);
 
 				}
 			}
 		}
 
-		// Text
+		// Print all collected label + values
+		System.out.println("=== " + pagename + " ===");
+		filledValues.forEach(
+				(label, value) -> System.out.println("Question Name : '" + label + "', Value: '" + value + "'"));
+
+		return filledValues;
+	}
+
+	@SuppressWarnings("deprecation")
+	public static Map<String, String> Policy(Page page, String pagename) throws Exception {
+
+		intake_pageLoading.pageLoader(page);
+		Map<String, String> filledValues = new LinkedHashMap<>();
+
+		// Radio Buttons
+		Locator radios = page.locator("section:not(.hide) div.form-group input[type='radio']");
+		if (radios.count() > 0) {
+			Map<String, List<Locator>> groupedRadios = new HashMap<>();
+
+			for (int i = 0; i < radios.count(); i++) {
+				Locator radio = radios.nth(i);
+				String name = radio.getAttribute("name");
+				if (name != null && !name.trim().isEmpty()) {
+					groupedRadios.computeIfAbsent(name, k -> new ArrayList<>()).add(radio);
+				}
+			}
+
+			for (Map.Entry<String, List<Locator>> group : groupedRadios.entrySet()) {
+				List<Locator> groupRadios = group.getValue();
+				Locator selectedRadio = null;
+
+				// Check if any radio is already selected
+				for (Locator radio : groupRadios) {
+					if ("true".equalsIgnoreCase(radio.getAttribute("checked")) || radio.isChecked()) {
+						selectedRadio = radio;
+						break;
+					}
+				}
+
+				if (selectedRadio == null) {
+					// Default to value "yes" if available
+					for (Locator radio : groupRadios) {
+						if ("yes".equalsIgnoreCase(radio.getAttribute("value"))) {
+							selectedRadio = radio;
+							break;
+						}
+					}
+					// Fallback to random
+					if (selectedRadio == null && !groupRadios.isEmpty()) {
+						selectedRadio = groupRadios.get(new Random().nextInt(groupRadios.size()));
+					}
+
+					// Click to select if not already selected
+					if (selectedRadio != null) {
+						String radioId = selectedRadio.getAttribute("id");
+						if (radioId != null && !radioId.isEmpty()) {
+							Locator label = page.locator("label[for='" + radioId + "']");
+							label.scrollIntoViewIfNeeded();
+							label.click();
+						} else {
+							selectedRadio.scrollIntoViewIfNeeded();
+							selectedRadio.click();
+						}
+					}
+				}
+
+				// Save selected value
+				if (selectedRadio != null) {
+					filledValues.put("Radio Group: " + group.getKey(), selectedRadio.getAttribute("value"));
+				}
+			}
+		}
+
+		// Dropdowns (select)
+		Locator select = page.locator("section:not(.hide) div.form-group select");
+		if (select.count() > 0) {
+			for (int i = 0; i < select.count(); i++) {
+				Locator currentSelect = select.nth(i);
+
+				// Check current selected option
+				String selectedOption = currentSelect.inputValue(); // gives value of the selected <option>
+
+				String label = currentSelect.getAttribute("name");
+				if (selectedOption != null && !selectedOption.trim().isEmpty()) {
+					// Get visible text of selected option
+					Locator selectedOptionLocator = currentSelect.locator("option[selected]");
+					String labelText = selectedOptionLocator.count() > 0
+							? selectedOptionLocator.first().textContent().trim()
+							: selectedOption;
+
+					filledValues.put("Dropdown: " + label, labelText);
+				} else {
+					// Get options
+					List<String> options = new ArrayList<>();
+					int optionCount = currentSelect.locator("option").count();
+					for (int j = 0; j < optionCount; j++) {
+						String option = currentSelect.locator("option").nth(j).textContent().trim();
+						if (!option.isEmpty()) {
+							options.add(option);
+						}
+					}
+
+					if (!options.isEmpty()) {
+						Optional<String> selfOption = options.stream().filter(opt -> opt.equalsIgnoreCase("Self"))
+								.findFirst();
+						String selected = selfOption.orElseGet(() -> options.get(new Random().nextInt(options.size())));
+						currentSelect.selectOption(new SelectOption().setLabel(selected));
+
+						filledValues.put("Dropdown: " + label, selected);
+					}
+				}
+			}
+		}
+
+		// Text Inputs
 		Locator locator = page.locator("section:not(.hide) div.form-group input[data-labelname]");
 		if (locator.count() > 0) {
 			for (int i = 0; i < locator.count(); i++) {
@@ -1233,15 +1282,11 @@ public class Intake_Pages {
 						break;
 
 					case "text":
-						if ("text".equals(type) && isEmpty && "City" != label1 && "State" != label1) {
+						if ("text".equals(type) && isEmpty && !"City".equals(label1) && !"State".equals(label1)) {
 							valueToFill = label1;
-						}
-
-						else if ("text".equals(type) && "City".equalsIgnoreCase(label1)) {
+						} else if ("City".equalsIgnoreCase(label1)) {
 							valueToFill = "Schenectady";
-						}
-
-						else if ("text".equals(type) && "State".equalsIgnoreCase(label1)) {
+						} else if ("State".equalsIgnoreCase(label1)) {
 							valueToFill = "NY";
 						} else if ("text".equals(type)) {
 							valueToFill = label1;
@@ -1250,74 +1295,90 @@ public class Intake_Pages {
 
 					case "tel":
 						if ("MM/DD/YYYY".equals(placeholder) && isEmpty) {
-							field.fill("10/10/1990");
+							field.type("10/10/1990");
+//							page.keyboard().press("Escape");
+							Thread.sleep(500);
 							page.waitForTimeout(500);
 						} else if ("SSN".equalsIgnoreCase(label1)) {
 							valueToFill = "111111111";
 						} else if ("Zip Code".equalsIgnoreCase(label1)) {
 							valueToFill = "10001";
-
 						} else if ("tel".equals(type)) {
 							valueToFill = "45";
-
-						}
-
-						else if (label1 != null && (label1.equalsIgnoreCase("Mobile Phone")
+						} else if (label1 != null && (label1.equalsIgnoreCase("Mobile Phone")
 								|| label1.equalsIgnoreCase("Home Phone") || label1.equalsIgnoreCase("Work Phone"))) {
 							valueToFill = "9999999999";
+						} else if (isEmpty) {
+							valueToFill = "01";
 						}
 						break;
 
 					default:
-//						System.out.println("Unrecognized input type or label: " + label);
+						// no action
+						break;
 					}
 
 					if (valueToFill != null && isEmpty) {
 						try {
 							field.fill(valueToFill);
+							filledValues.put(label1, valueToFill);
 						} catch (Exception e) {
-						}
-					} else {
-//						System.out.println("Skipped (already filled or no value set): " + label);
-					}
 
+						}
+					}
 				}
 			}
-
 		}
 
-		Locator consentCheckbox = page.locator("input[type='checkbox']+label");
-
+		// Consent checkboxes (label text used as keys)
+		Locator consentCheckbox = page.locator("input[type='checkbox'] + label");
 		if (consentCheckbox.count() > 0) {
-
 			for (int i = 0; i < consentCheckbox.count(); i++) {
-				consentCheckbox.nth(i).click();
+				Locator labelLocator = consentCheckbox.nth(i);
+				String labelText = labelLocator.textContent().trim();
+				labelLocator.click();
+				filledValues.put(labelText, "checked");
 			}
 		}
 
-		Locator agreeRadio = page.locator("input[type='radio'][data-option='agree'] +label");
+		// 'I Agree' radio button label and value
+		Locator agreeRadio = page.locator("input[type='radio'][data-option='agree'] + label");
 		if (agreeRadio.count() > 0 && agreeRadio.isVisible()) {
 			agreeRadio.click();
-//			System.out.println("'I Agree' radio button clicked.");
-
-		} else {
-//			System.out.println("'I Agree' radio button not found or not visible.");
+			filledValues.put("'I Agree' radio", "selected");
 		}
 
+		// Click Continue
 		Locator continueBtn = page.locator("form.activeform button.submit_form")
 				.filter(new Locator.FilterOptions().setHasText("Continue"));
 		if (continueBtn.count() > 0) {
 			try {
-				continueBtn.first().click();
+				Response response = page.waitForResponse(
+						responseObj -> responseObj.url().contains("apifunction.php") && responseObj.status() == 200,
+						() -> {
+							continueBtn.first().click();
+						});
+				System.out.println("Status Code: " + response.status());
+				System.out.println("Response Body: " + response.text());
+
 				page.waitForTimeout(3000);
+				intake_pageLoading.pageLoader(page);
 			} catch (Exception e) {
+				throw new Exception(e);
 
 			}
 		}
+
+		// Print label + values
+		System.out.println("=== " + pagename + " ===");
+		filledValues.forEach(
+				(label, value) -> System.out.println("Question Name : '" + label + "', Value: '" + value + "'"));
+
+		return filledValues;
 	}
 
-	// ===================================================================
-	public static void signature(Page page) throws InterruptedException {
+	public static Map<String, String> signature(Page page, String pagename) throws Exception {
+		Map<String, String> filledValues = new LinkedHashMap<>();
 		Locator canvas = page.locator("//canvas[@id='ctlSignature']");
 		canvas.waitFor();
 
@@ -1337,118 +1398,361 @@ public class Intake_Pages {
 			}
 
 			page.mouse().up();
+
+			page.locator("button[type='submit']").click();
 		} else {
-//			System.out.println("Canvas not found or bounding box unavailable.");
+			throw new Exception("Canvas not found or bounding box unavailable.");
 		}
-		pageLoader(page);
+		System.out.println(pagename);
+		intake_pageLoading.pageLoader(page);
+		return filledValues;
+
 	}
 
-	public static void handleProviderLogic(Page page, XSSFSheet dash, int i) {
-		Locator providerLocator = page
-				.locator("(//div[@class='col-md-6 col-12']//div[@class='flex flex-col gap-2']/span)[1]");
-		providerLocator.waitFor();
+	@SuppressWarnings({ "deprecation", "unused" })
+	public static Map<String, String> Payment(Page page, String pagename) throws Exception {
+		Map<String, String> filledValues = new LinkedHashMap<>();
 
-		String provName = providerLocator.textContent().trim();
-//		System.out.println("Detected Provider Name: " + provName);
+		// Wait for the page to load
+		intake_pageLoading.pageLoader(page);
 
-		String staffName;
-		switch (provName) {
-		case "Dr. Adriel Tandy":
-			staffName = "JAMIE OSHEA";
-			break;
-		case "Dr. Gustova Lopez, MD":
-			staffName = "CAMERON JONES";
-			break;
-		case "Dr. Killian Drain":
-			staffName = "TRACY SMITH";
-			break;
-		case "Dr. Enrique Widmark M":
-			staffName = "DREW RICHEY";
-			break;
-		default:
-			staffName = null;
-			break;
-		}
-		if (staffName != null) {
-			dash.getRow(1).createCell(5).setCellValue(provName);
-			dash.getRow(1).createCell(4).setCellValue(staffName);
-//			System.out.println("Updated provider/staff in Excel sheet (in-memory).");
-		} else {
-//			System.out.println("⚠️ Unknown provider name, no staff assigned.");
-		}
-	}
+		String otherAmountValue = null;
+		String specialtyCopayValue = null;
+		String eMRCopayValue = null;
+		String pastDue = null;
 
-	public String validateStatuses(String json) throws Exception {
-		try {
-			ObjectMapper mapper = new ObjectMapper();
-			JsonNode root = mapper.readTree(json);
-			Map<String, List<String>> statusSummary = new LinkedHashMap<>();
+		Locator amountTypes = page.locator("div.row.py-2.mx-0 > div.col-6");
 
-			collectStatus("root", root, statusSummary);
+		for (int i = 0; i < amountTypes.count(); i += 2) {
+			Locator label = amountTypes.nth(i).locator("label.custom-control-label");
+			String title = label.getAttribute("title").trim();
 
-			StringBuilder summaryBuilder = new StringBuilder();
-			summaryBuilder.append("\n");
+			Locator valueLabel = amountTypes.nth(i + 1).locator("label.common-display-content-normal");
+			String amount = valueLabel.innerText().trim();
 
-			for (Map.Entry<String, List<String>> entry : statusSummary.entrySet()) {
-				String section = entry.getKey();
-				String statuses = entry.getValue().toString();
-				boolean equals = statuses.equals("[null]");
-				if (equals==true) {
-					statuses="[updated]";
-				}
+			filledValues.put(title, amount); // Optional: for logging or Excel export
 
-				if (statuses.isEmpty() || statuses.contains(" Pharmacy emr primary ID not found")) {
-					summaryBuilder.append("&#10060;<b></b> ").append(section).append(String.join(", ", statuses))
-							.append("\n");
-//	                System.out.println(statuses);
-				} else {
-					summaryBuilder.append("&#9989;<b></b> ").append(section).append(" — ")
-							.append(String.join(", ", statuses)).append("\n");
-//	                System.out.println(statuses);
-				}
+			if ("Other amount".equals(title)) {
+				otherAmountValue = amount;
+			} else if ("Specialty Copay".equals(title)) {
+				specialtyCopayValue = amount;
+			} else if ("Copay".equals(title)) {
+				eMRCopayValue = amount;
+			} else if ("Pastdue".equals(title)) {
+				eMRCopayValue = amount;
 			}
-
-			return summaryBuilder.toString();
-
-		} catch (Exception e) {
-			throw new Exception("Custom error message", e);
 		}
-	}
 
-	private void collectStatus(String path, JsonNode node, Map<String, List<String>> summary) {
-		if (node.isObject()) {
-			ObjectNode obj = (ObjectNode) node;
-			JsonNode statusNode = obj.get("status");
 
-			if (statusNode != null) {
-				String statusText = statusNode.isNull() ? "null" : statusNode.asText();
-				addStatus(summary, getTopSectionName(path), statusText);
-			}
-
-			for (Iterator<Map.Entry<String, JsonNode>> it = obj.fields(); it.hasNext();) {
-				Map.Entry<String, JsonNode> entry = it.next();
-				collectStatus(path + " > " + entry.getKey(), entry.getValue(), summary);
-			}
-
-		} else if (node.isArray()) {
-			ArrayNode arr = (ArrayNode) node;
-			if (arr.isEmpty()) {
-				addStatus(summary, getTopSectionName(path), "[empty]");
+		// ✅ Validation: check each value separately
+		if (otherAmountValue != null) {
+			if (Patient_Intake_process.expectedOtherAmt.equals(otherAmountValue)) {
+				System.out.println("Other amount is valid: " + otherAmountValue);
 			} else {
-				for (int i = 0; i < arr.size(); i++) {
-					collectStatus(path + "[" + i + "]", arr.get(i), summary);
-				}
+				System.out.println("Other amount mismatch. Found: " + otherAmountValue);
+				throw new Exception("Other amount does not match expected value!");
 			}
 		}
+
+		if (specialtyCopayValue != null) {
+			if (Patient_Intake_process.expectedSpecialityCopay.equals(specialtyCopayValue)) {
+				System.out.println("Specialty Copay is valid: " + specialtyCopayValue);
+			} else {
+				System.out.println("Specialty Copay mismatch. Found: " + specialtyCopayValue);
+				throw new Exception("Specialty Copay does not match expected value!");
+			}
+		}
+
+		if (eMRCopayValue != null) {
+			if (Patient_Intake_process.expectedEmrCopay.equals(eMRCopayValue)) {
+				System.out.println("eMRCopayValue Copay is valid: " + eMRCopayValue);
+			} else {
+				System.out.println("eMRCopayValue  mismatch. Found: " + eMRCopayValue);
+				throw new Exception("eMRCopayValue  does not match expected value!");
+			}
+		}
+		if (pastDue != null) {
+			if (Patient_Intake_process.expectedEmrCopay.equals(pastDue)) {
+				System.out.println("pastDue is valid: " + pastDue);
+			} else {
+				System.out.println("pastDue mismatch. Found: " + pastDue);
+				throw new Exception("pastDue does not match expected value!");
+			}
+		}
+
+		// Look for "Pay Now" button
+		Locator paymentButtons = page
+				.locator("div.col-lg-12.col-md-12.px-0.mx-auto.d-flex.justify-content-between button");
+
+		for (int j = 0; j < paymentButtons.count(); j++) {
+			Locator button = paymentButtons.nth(j);
+			String buttonText = button.textContent().trim();
+
+			if (buttonText.equals("Pay Now")) {
+				button.click();
+
+				// Fill card details
+				String cardName = "Anbu";
+				String cardNumber = "4000000000000002";
+				String expDate = "12/2029";
+				String cvv = "123";
+
+				page.locator("input[id='paymentform_namecard']").fill(cardName);
+				filledValues.put("Cardholder Name", cardName);
+
+				page.locator("input[id='paymentform_creditcard']").fill(cardNumber);
+				filledValues.put("Card Number", cardNumber);
+
+				page.locator("input[id='card_expdate']").fill(expDate);
+				filledValues.put("Expiry Date", expDate);
+
+				page.locator("input[id='cvv_number']").fill(cvv);
+				filledValues.put("CVV", cvv);
+
+				// Check the "Same address" checkbox
+				page.locator("label[for='addresssame_access']").click();
+
+				Locator addressLocator = page.locator("#paymentform_address");
+				String addressText = addressLocator.textContent();
+
+				if (addressText == null || addressText.trim().isEmpty()) {
+					String address = "123 Main Street, Springfield";
+					String zip = "10001";
+
+					addressLocator.fill(address);
+					filledValues.put("Billing Address", address);
+
+					page.locator("#paymentform_zipcode").type(zip);
+					filledValues.put("ZIP Code", zip);
+
+					Thread.sleep(3000);
+				}
+
+				// Submit payment
+				Response response1 = page.waitForResponse(
+						resp -> resp.url().contains("paymentaction.php") && resp.status() == 200,
+						() -> page.locator("button[name='submitpinfo']").click());
+
+				System.out.println("Status Code: " + response1.status());
+				System.out.println("Response Body: " + response1.text());
+
+				intake_pageLoading.processing(page);
+				intake_pageLoading.pageLoader(page);
+				intake_pageLoading.paid(page);
+
+				// Card On File Section
+				Locator cardOnFileTab = page.locator("ul#menu li a[data-category='cardonfile']");
+				if (cardOnFileTab.count() == 1) {
+					Locator cardOptions = page.locator("button[data-value]");
+					for (int k = 0; k < cardOptions.count(); k++) {
+						Locator optionButton = cardOptions.nth(k);
+						String optionText = optionButton.textContent().trim();
+
+						if (optionText.equalsIgnoreCase("Continue to add your card on file")
+								|| optionText.equalsIgnoreCase("No thanks, I don’t want to add my card on file")) {
+
+							Response response = page.waitForResponse(
+									resp -> resp.url().contains("paymentaction.php") && resp.status() == 200,
+									() -> page.locator("button[data-value='A']").click());
+
+							System.out.println("Status Code: " + response.status());
+							System.out.println("Response Body: " + response.text());
+
+							intake_pageLoading.pageLoader(page);
+							intake_pageLoading.processing(page);
+							break;
+						}
+					}
+				} else {
+					System.out.println("No Card On file");
+				}
+
+				// Exit after successful payment
+				break;
+			}
+		}
+
+		// Print and write to Excel
+		System.out.println("=== " + pagename + " ===");
+		filledValues.forEach(
+				(label, value) -> System.out.println("Question Name : '" + label + "', Value: '" + value + "'"));
+
+		return filledValues;
 	}
 
-	private void addStatus(Map<String, List<String>> summary, String section, String status) {
-		summary.computeIfAbsent(section, k -> new ArrayList<>()).add(status);
+	@SuppressWarnings("deprecation")
+	public static Map<String, String> CConfile(Page page, String pagename) throws Exception {
+
+		Map<String, String> filledValues = new LinkedHashMap<>();
+
+		intake_pageLoading.pageLoader(page);
+		intake_pageLoading.processing(page);
+
+		Locator cconButton = page.locator("button[data-value='A']");
+		if (cconButton.count() > 0) {
+			cconButton.first().click();
+			intake_pageLoading.pageLoader(page);
+			intake_pageLoading.processing(page);
+		} else {
+			System.out.println("PayNow Button Not clicked");
+		}
+
+		Locator confirmButton = page.locator("button[data-value='A']");
+		if (confirmButton.count() == 1) {
+			confirmButton.first().click();
+			intake_pageLoading.pageLoader(page);
+			intake_pageLoading.processing(page);
+		} else {
+			System.out.println("Yes Button not clickable");
+		}
+
+		Locator addAmtInput = page.locator("input#maxamount:not([disabled])");
+
+		if (addAmtInput.count() == 1) {
+			addAmtInput.fill("1");
+			filledValues.put("Payment Amount", "$1.00");
+
+			page.locator("input[id='name_card']").fill("Anbu");
+			filledValues.put("Cardholder Name", "Anbu");
+
+			page.locator("input[id='card_number']").fill("4000000000000002");
+			filledValues.put("Card Number", "4000000000000002");
+
+			page.locator("input[id='card_expdate']").fill("12/2029");
+			filledValues.put("Expiry Date", "12/2029");
+
+			page.locator("input[id='cvv_number']").fill("123");
+			filledValues.put("CVV", "123");
+
+			page.locator("label[for='addresssame_access']").click();
+			Thread.sleep(2000);
+
+			Locator addressLocator = page.locator("#address");
+			String addressText = addressLocator.textContent();
+			if (addressText == null || addressText.trim().isEmpty()) {
+				addressLocator.fill("123 Main Street, Springfield");
+				filledValues.put("Billing Address", "123 Main Street, Springfield");
+
+				Locator zipLocator = page.locator("#zip");
+				zipLocator.clear();
+				zipLocator.type("10001");
+				filledValues.put("ZIP Code", "10001");
+				Thread.sleep(3000);
+			}
+
+			page.locator("button[name='submitpinfo']").click();
+			intake_pageLoading.pageLoader(page);
+			CCsignature(page, pagename);
+			intake_pageLoading.processing(page);
+
+		} else if (page.locator("#max_amt b").count() == 1) {
+			String maxAmt = page.locator("#max_amt b").textContent().trim();
+
+			if ("$1".equals(maxAmt)) {
+				filledValues.put("Payment Amount", "$1.00");
+
+				page.locator("input[id='name_card']").fill("Anbu");
+				filledValues.put("Cardholder Name", "Anbu");
+
+				page.locator("input[id='card_number']").fill("4000000000000002");
+				filledValues.put("Card Number", "4000000000000002");
+
+				page.locator("input[id='card_expdate']").fill("12/2029");
+				filledValues.put("Expiry Date", "12/2029");
+
+				page.locator("input[id='cvv_number']").fill("123");
+				filledValues.put("CVV", "123");
+
+				page.locator("label[for='addresssame_access']").click();
+				Thread.sleep(2000);
+
+				Locator addressLocator = page.locator("#address");
+				String addressText = addressLocator.textContent();
+				if (addressText == null || addressText.trim().isEmpty()) {
+					addressLocator.fill("123 Main Street, Springfield");
+					filledValues.put("Billing Address", "123 Main Street, Springfield");
+
+					Locator zipLocator = page.locator("#zip");
+					zipLocator.clear();
+					zipLocator.type("10001");
+					filledValues.put("ZIP Code", "10001");
+					Thread.sleep(3000);
+				}
+
+				page.locator("button[name='submitpinfo']").click();
+				intake_pageLoading.pageLoader(page);
+				CCsignature(page, pagename);
+				intake_pageLoading.processing(page);
+			} else {
+				throw new Exception("Max Amount more or less than $1. Found: " + maxAmt);
+			}
+		}
+
+		return filledValues;
 	}
 
-	private String getTopSectionName(String path) {
-		String[] parts = path.split(">");
-		return parts.length >= 2 ? parts[1].trim() : path;
+	public static Map<String, String> CCsignature(Page page, String pagename) throws Exception {
+		Map<String, String> filledValues = new LinkedHashMap<>();
+
+		Thread.sleep(5000);
+		intake_pageLoading.pageLoader(page);
+		intake_pageLoading.poploader(page);
+		intake_pageLoading.processing(page);
+		Locator canvas = page.locator("//canvas[@id='ctlSignature1']");
+		canvas.waitFor();
+
+		canvas.scrollIntoViewIfNeeded();
+		page.waitForTimeout(2000);
+		canvas.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
+
+		Thread.sleep(5000);
+
+		BoundingBox box = canvas.boundingBox();
+		if (box == null) {
+			throw new Exception("Canvas not found or bounding box unavailable.");
+		}
+
+		// Simulate drawing signature
+		double startX = box.x + box.width / 4;
+		double startY = box.y + box.height / 2;
+
+		page.mouse().move(startX, startY);
+		page.mouse().down();
+
+		for (int i = 0; i < 60; i++) {
+			double x = startX + i;
+			double y = startY + Math.sin(i * 0.2) * 10;
+			page.mouse().move(x, y);
+			page.waitForTimeout(5);
+		}
+
+		page.mouse().up();
+
+		// Try to click the appropriate "Continue"/Submit button
+		Thread.sleep(2000);
+		Locator submitBtn = page.locator("button[type='submit']");
+		Locator altSubmitBtn = page.locator("div.row.form-footer.mx-auto.w-100 button[type='button']");
+
+		if (submitBtn.count() == 1) {
+			submitBtn.first().click();
+		} else if (altSubmitBtn.count() > 0) {
+			altSubmitBtn.first().click();
+		} else {
+			throw new Exception("No submit button found.");
+		}
+
+		System.out.println("Signature submitted on page: " + pagename);
+
+		intake_pageLoading.pageLoader(page);
+		intake_pageLoading.processing(page);// Assumes you have a method that waits for page load or progress
+
+		return filledValues;
+	}
+
+	public static Map<String, String> thankyou(Page page, String pagename) throws InterruptedException {
+		Map<String, String> filledValues = new LinkedHashMap<>();
+		System.out.println(pagename + "Intake Page Completed");
+		return filledValues;
 	}
 
 }
